@@ -276,6 +276,29 @@ nonisolated private let apiHash = "0123456789abcdef0123456789abcdef"
             })
     }
 
+    @Test func launchingReadsNoSecretAndTheOldThreeBecomeOneKeepingTheDatabaseKey() throws {
+        let store = try scratchStore()
+        let capture = try CaptureService(store: store)
+        let secrets = MemorySecrets()
+        let databaseKey = Data(repeating: 7, count: 32).base64EncodedString()
+        try secrets.save("12345", as: "telegram.apiID")
+        try secrets.save(apiHash, as: "telegram.apiHash")
+        try secrets.save(databaseKey, as: "telegram.databaseKey")
+        let service = FakeTelegram()
+        let account = TelegramAccount(service: service, capture: capture, secrets: secrets)
+        #expect(account.hasKeys && secrets.reads.withLock { $0 }.isEmpty, "a launch asks the Keychain for nothing")
+
+        try account.resume()
+        #expect(service.connected.withLock { $0.first?.databaseKey } == Data(repeating: 7, count: 32))
+        #expect(secrets.values.withLock { Set($0.keys) } == [TelegramAccount.Name.keys], "one entry, so one prompt")
+
+        try account.forgetKeys()
+        #expect(!account.hasKeys && secrets.values.withLock { $0["telegram.databaseKey"] } == databaseKey)
+        try account.connect(apiID: "777", apiHash: apiHash)
+        #expect(service.connected.withLock { $0.last?.databaseKey } == Data(repeating: 7, count: 32))
+        #expect(secrets.values.withLock { Set($0.keys) } == [TelegramAccount.Name.keys])
+    }
+
     @Test func aMachineThatReadOneGroupKeepsIt() async throws {
         let (_, store, capture, _, source, _) = try makeRelay()
         let task = HelperSpec.teamTelegram.task

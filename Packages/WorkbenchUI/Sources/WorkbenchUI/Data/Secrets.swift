@@ -3,8 +3,13 @@ import Security
 
 protocol SecretStore: Sendable {
     func read(_ name: String) -> String?
+    func has(_ name: String) -> Bool
     func save(_ value: String, as name: String) throws
     func remove(_ name: String) throws
+}
+
+extension SecretStore {
+    func has(_ name: String) -> Bool { read(name) != nil }
 }
 
 struct KeychainSecrets: SecretStore {
@@ -33,6 +38,13 @@ struct KeychainSecrets: SecretStore {
             return nil
         }
         return String(data: data, encoding: .utf8)
+    }
+
+    func has(_ name: String) -> Bool {
+        var query = query(name)
+        query[kSecReturnAttributes as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        return SecItemCopyMatching(query as CFDictionary, nil) == errSecSuccess
     }
 
     func save(_ value: String, as name: String) throws {

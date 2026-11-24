@@ -19,7 +19,7 @@ final class TelegramAccount {
         self.service = service
         self.capture = capture
         self.secrets = secrets
-        hasKeys = keys != nil
+        hasKeys = secrets.has(Name.keys) || secrets.has(Name.apiID)
         followCapture()
     }
 
@@ -33,12 +33,10 @@ final class TelegramAccount {
             throw TelegramFailure(
                 "The API ID is a number and the API hash is 32 letters and digits. Copy both from my.telegram.org.")
         }
-        try secrets.save(String(id), as: Name.apiID)
-        try secrets.save(hash, as: Name.apiHash)
-        if secrets.read(Name.databaseKey) == nil {
-            try secrets.save(
-                Data((0..<32).map { _ in UInt8.random(in: 0...255) }).base64EncodedString(), as: Name.databaseKey)
-        }
+        let databaseKey =
+            keys?.databaseKey ?? secrets.read(Name.databaseKey).flatMap { Data(base64Encoded: $0) }
+            ?? Data((0..<32).map { _ in UInt8.random(in: 0...255) })
+        try keep(TelegramKeys(apiID: id, apiHash: hash, databaseKey: databaseKey))
         hasKeys = true
         try start()
     }
@@ -59,7 +57,10 @@ final class TelegramAccount {
     }
 
     func forgetKeys() throws {
-        for name in [Name.apiID, Name.apiHash] { try secrets.remove(name) }
+        if let databaseKey = keys?.databaseKey {
+            try secrets.save(databaseKey.base64EncodedString(), as: Name.databaseKey)
+        }
+        for name in [Name.keys, Name.apiID, Name.apiHash] { try secrets.remove(name) }
         hasKeys = false
         login = .signedOut
     }
@@ -82,11 +83,28 @@ final class TelegramAccount {
     }
 
     private var keys: TelegramKeys? {
-        guard let id = secrets.read(Name.apiID).flatMap(Int.init), let hash = secrets.read(Name.apiHash) else {
-            return nil
+        if let saved = secrets.read(Name.keys).flatMap({ try? JSONDecoder().decode(Saved.self, from: Data($0.utf8)) }) {
+            return TelegramKeys(apiID: saved.apiID, apiHash: saved.apiHash, databaseKey: saved.databaseKey)
         }
+        guard secrets.has(Name.apiID), let id = secrets.read(Name.apiID).flatMap(Int.init),
+            let hash = secrets.read(Name.apiHash)
+        else { return nil }
         let databaseKey = secrets.read(Name.databaseKey).flatMap { Data(base64Encoded: $0) } ?? Data()
-        return TelegramKeys(apiID: id, apiHash: hash, databaseKey: databaseKey)
+        let keys = TelegramKeys(apiID: id, apiHash: hash, databaseKey: databaseKey)
+        try? keep(keys)
+        return keys
+    }
+
+    private func keep(_ keys: TelegramKeys) throws {
+        let saved = Saved(apiID: keys.apiID, apiHash: keys.apiHash, databaseKey: keys.databaseKey)
+        try secrets.save(String(decoding: try JSONEncoder().encode(saved), as: UTF8.self), as: Name.keys)
+        for name in [Name.apiID, Name.apiHash, Name.databaseKey] where secrets.has(name) { try secrets.remove(name) }
+    }
+
+    private struct Saved: Codable {
+        var apiID: Int
+        var apiHash: String
+        var databaseKey: Data
     }
 
     private func followCapture() {
@@ -117,7 +135,8 @@ final class TelegramAccount {
         }
     }
 
-    private enum Name {
+    enum Name {
+        static let keys = "telegram"
         static let apiID = "telegram.apiID"
         static let apiHash = "telegram.apiHash"
         static let databaseKey = "telegram.databaseKey"

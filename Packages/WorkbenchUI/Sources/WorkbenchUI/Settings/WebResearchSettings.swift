@@ -57,7 +57,7 @@ final class WebResearchSettings {
             make: { makeWebSession(provider: $0, key: $1, grant: $2) })
     }
 
-    private func refreshKey() { hasKey = secrets.read(provider.keyName) != nil }
+    private func refreshKey() { hasKey = secrets.has(provider.keyName) }
 
     private func save(_ change: (inout WebSettings) -> Void) {
         var settings = WebSettings(provider: provider, monthlyCap: monthlyCap)

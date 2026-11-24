@@ -229,7 +229,12 @@ func renderPNG(_ view: some View, named name: String, width: CGFloat = 640) thro
 
 final class MemorySecrets: SecretStore, Sendable {
     let values = Mutex<[String: String]>([:])
-    func read(_ name: String) -> String? { values.withLock { $0[name] } }
+    let reads = Mutex<[String]>([])
+    func read(_ name: String) -> String? {
+        reads.withLock { $0.append(name) }
+        return values.withLock { $0[name] }
+    }
+    func has(_ name: String) -> Bool { values.withLock { $0[name] != nil } }
     func save(_ value: String, as name: String) throws { values.withLock { $0[name] = value } }
     func remove(_ name: String) throws { values.withLock { $0[name] = nil } }
 }

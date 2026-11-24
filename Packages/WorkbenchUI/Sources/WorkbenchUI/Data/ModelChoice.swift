@@ -105,7 +105,7 @@ final class ModelSettings {
         self.store = store
         self.secrets = secrets
         billing = Billing.saved(in: store)
-        hasAPIKey = secrets.read(Billing.keyName) != nil
+        hasAPIKey = secrets.has(Billing.keyName)
         do {
             choice = try ModelChoice.saved(in: store)
         } catch {
@@ -117,11 +117,11 @@ final class ModelSettings {
     func saveAPIKey(_ key: String) {
         guard let key = key.cleaned else { return }
         problems.attempt("save the key", clearing: true) { try secrets.save(key, as: Billing.keyName) }
-        hasAPIKey = secrets.read(Billing.keyName) != nil
+        hasAPIKey = secrets.has(Billing.keyName)
     }
 
     func removeAPIKey() {
         problems.attempt("remove the key", clearing: true) { try secrets.remove(Billing.keyName) }
-        hasAPIKey = secrets.read(Billing.keyName) != nil
+        hasAPIKey = secrets.has(Billing.keyName)
     }
 }
