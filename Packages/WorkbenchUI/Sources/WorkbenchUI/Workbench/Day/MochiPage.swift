@@ -11,6 +11,7 @@ struct MochiPage: View {
             title: identity.identity.greeting(), subtitle: Date.now.formatted(date: .complete, time: .omitted),
             look: SidebarSelection.mochi.look
         ) {
+            TimeToday()
             BriefCard()
             QuestionCard()
             TodayBody(model: today, brief: nil)
@@ -35,6 +36,57 @@ struct TimelinePage: View {
             } else {
                 Text("The timeline reader is missing.").foregroundStyle(.supporting)
             }
+        }
+    }
+}
+
+enum TimeByProject {
+    static let other = "Other"
+
+    static func make(_ blocks: [Item], field: String = "project") -> [(name: String, seconds: TimeInterval)] {
+        let totals = Dictionary(
+            blocks.filter { $0.state != .rejected }.map { block in
+                (block[field].cleaned ?? other, max(0, block.end.timeIntervalSince(block.start)))
+            }, uniquingKeysWith: +)
+        return totals.filter { $0.value >= 60 }.map { (name: $0.key, seconds: $0.value) }
+            .sorted { $0.seconds != $1.seconds ? $0.seconds > $1.seconds : $0.name < $1.name }
+    }
+
+    static func line(_ totals: [(name: String, seconds: TimeInterval)], limit: Int = 4) -> String {
+        let shown = totals.prefix(limit).map { "\($0.name) \(duration($0.seconds))" }
+        let rest = totals.dropFirst(limit).reduce(0) { $0 + $1.seconds }
+        return (shown + (rest >= 60 ? ["others \(duration(rest))"] : [])).joined(separator: " · ")
+    }
+
+    static func duration(_ seconds: TimeInterval) -> String {
+        let minutes = Int((seconds / 60).rounded())
+        if minutes < 60 { return "\(minutes) m" }
+        return minutes % 60 == 0 ? "\(minutes / 60) h" : "\(minutes / 60) h \(minutes % 60) m"
+    }
+}
+
+private struct TimeToday: View {
+    @Environment(Crew.self) private var crew
+    @Environment(CaptureSettings.self) private var capture
+    @Environment(Navigation.self) private var navigation
+
+    var body: some View {
+        if let timeline = crew.timeline, capture.isOn(.screen) {
+            let totals = TimeByProject.make(timeline.items(on: timeline.today))
+            HStack(spacing: Space.s) {
+                Image(systemName: "clock").foregroundStyle(.supporting)
+                if totals.isEmpty {
+                    Text("Time by project shows here once your timeline is read.").foregroundStyle(.supporting)
+                    Button(timeline.phase == .reading ? "Reading…" : "Read now") { Task { await timeline.read() } }
+                        .buttonStyle(.ghost).foregroundStyle(.linkText).disabled(timeline.phase == .reading)
+                } else {
+                    Text("Today · \(TimeByProject.line(totals))").lineLimit(1)
+                    Spacer(minLength: Space.s)
+                    Button("Timeline") { navigation.requested = .timeline }.buttonStyle(.ghost)
+                        .foregroundStyle(.linkText)
+                }
+            }
+            .textStyle(.callout)
         }
     }
 }

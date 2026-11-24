@@ -26,7 +26,7 @@ struct WatchSchedule: Codable, Equatable {
     var untilHour = 22
 
     static func standard(for source: HelperSpec.Source) -> WatchSchedule {
-        WatchSchedule(isOn: source == .whatsappChat || source == .telegramChat)
+        WatchSchedule(isOn: source == .whatsappChat || source == .telegramChat || source == .screenSessions)
     }
 
     func isDue(at now: Date, lastRead: Date?, calendar: Calendar = .current) -> Bool {
