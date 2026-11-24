@@ -75,6 +75,26 @@ final class TodayModel {
         crew.onItemsChanged { [weak self] in self?.refresh() }
     }
 
+    var needGroups: [[Need]] {
+        Self.bundles(needs, key: { Self.copyKey($0.item) })
+    }
+
+    static func bundles<Element>(_ elements: [Element], key: (Element) -> String) -> [[Element]] {
+        var order: [String] = []
+        var groups: [String: [Element]] = [:]
+        for element in elements {
+            let name = key(element)
+            if groups[name] == nil { order.append(name) }
+            groups[name, default: []].append(element)
+        }
+        return order.compactMap { groups[$0] }
+    }
+
+    static func copyKey(_ item: Item) -> String {
+        [item.task, String(item.citeFirst), String(item.citeLast), item.quote, item["kind"], item["text"]]
+            .joined(separator: "\u{1F}")
+    }
+
     var isEmpty: Bool {
         needs.isEmpty && team.isEmpty && unsummarized.isEmpty && projects.isEmpty && meetingCards.isEmpty
             && callFollowUps.isEmpty

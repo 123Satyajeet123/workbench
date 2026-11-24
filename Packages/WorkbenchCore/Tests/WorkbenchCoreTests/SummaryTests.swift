@@ -163,6 +163,27 @@ private struct Fixture {
         #expect(fixture.summaryRows == 2)
     }
 
+    @Test func aBlockerStillOpenFromYesterdayIsPartOfWhereThePersonStandsToday() async throws {
+        let fixture = try Fixture()
+        let yesterday = today.adding(days: -1)
+        let run = try fixture.store.beginRun(task: "probe", model: "m", prompt: "p", input: "x", kinds: [.whatsapp])
+        let blocker = Item(
+            task: fixture.machine.task, day: yesterday, scope: "work", source: .whatsapp, citeFirst: 9, citeLast: 9,
+            start: yesterday.start, end: yesterday.start,
+            fields: ["person": "Asha", "kind": "blocker", "text": "waits on the signing key"], quote: "no key yet",
+            run: run)
+        try fixture.store.saveReading(
+            HelperReader.Result(items: [blocker], dropped: 0, run: nil), of: fixture.machine.spec, day: yesterday,
+            scope: "work", grant: grant(.whatsapp, label: "work"), replacing: false)
+        try fixture.plant("Asha", "OTA shipped", line: 1)
+        _ = try await fixture.ask()
+        #expect(fixture.lastInput.contains("waits on the signing key") && fixture.lastInput.contains("OTA shipped"))
+
+        try fixture.store.close(item: 1, as: "resolved")
+        _ = try await fixture.ask()
+        #expect(fixture.calls == 2, "closing it changes where Asha stands, so her line is written again")
+    }
+
     @Test func aDayWithNoItemsMakesNoCall() async throws {
         let fixture = try Fixture()
         #expect(try await fixture.ask().isEmpty && fixture.calls == 0)

@@ -84,7 +84,7 @@ private let summaryReply = #"""
         await notes.start()
 
         #expect(today.callFollowUps.map(today.title(of:)) == ["Send the deck"], "words nobody said stay off Today")
-        #expect(today.needs.first?.reason == .asks && today.needs.first?.item.task == CallAction.task)
+        #expect(today.needs.first?.reason == .promised && today.needs.first?.item.task == CallAction.task)
         #expect(ReviewModel(store: store, crew: crew).items.isEmpty, "a call's follow-up is not a machine's finding")
 
         today.perform(.done, on: today.callFollowUps, text: "Done")

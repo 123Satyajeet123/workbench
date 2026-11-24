@@ -91,7 +91,7 @@ import WorkbenchCore
     }
 
     private let oneEntry = #"""
-        {"items":[{"person":"Asha","project":"Login","kind":"done","text":"Login API","eta":"","asks":"team","stance":"said","cite":11,"quote":"login API done"}],"closes":[]}
+        {"items":[{"person":"Asha","project":"Login","kind":"done","text":"Login API","eta":"","asks":"fyi","stance":"said","cite":11,"quote":"login API done"}],"closes":[]}
         """#
 
     @Test func listingGroupsAllowsNoChatAndChoosingOneAllowsOnlyThatOne() throws {
@@ -150,7 +150,7 @@ import WorkbenchCore
         try addMessage(
             20, "I will send the deck by Friday", member: nil, at: noon.addingTimeInterval(120), to: container)
         let reply = #"""
-            {"items":[{"person":"Kabir (You)","project":"Fundraise","kind":"commitment","text":"Send the deck","eta":"","asks":"team","stance":"said","cite":20,"quote":"send the deck by Friday"}],"closes":[]}
+            {"items":[{"person":"Kabir (You)","project":"Fundraise","kind":"commitment","text":"Send the deck","eta":"","asks":"fyi","stance":"said","cite":20,"quote":"send the deck by Friday"}],"closes":[]}
             """#
         let (team, _, _, model, source) = try makeTeam(reply: reply, container: container)
         try source.loadGroups()
@@ -165,8 +165,8 @@ import WorkbenchCore
     @Test func readingADaySendsOnlyTheTeamGroupAndStoresCheckedEntriesWithTheirRun() async throws {
         let reply = #"""
             {"items":[
-              {"person":"Asha","project":"Login","kind":"done","text":"Login API","eta":"","asks":"team","stance":"said","cite":11,"quote":"login API done"},
-              {"person":"Asha","project":"Login","kind":"done","text":"Invented","eta":"","asks":"team","stance":"said","cite":11,"quote":"payments done"}],"closes":[]}
+              {"person":"Asha","project":"Login","kind":"done","text":"Login API","eta":"","asks":"fyi","stance":"said","cite":11,"quote":"login API done"},
+              {"person":"Asha","project":"Login","kind":"done","text":"Invented","eta":"","asks":"fyi","stance":"said","cite":11,"quote":"payments done"}],"closes":[]}
             """#
         let (team, store, _, model, source) = try makeTeam(reply: reply)
         try source.loadGroups()
@@ -198,8 +198,8 @@ import WorkbenchCore
     @Test func aReadingAsksAboutOneOfItsItemsUntilItIsAnswered() async throws {
         let reply = #"""
             {"items":[
-              {"person":"Asha","project":"Login","kind":"done","text":"Login API","eta":"","asks":"team","stance":"said","cite":11,"quote":"login API done"},
-              {"person":"Bharat","project":"Login","kind":"plan","text":"Payments","eta":"","asks":"team","stance":"said","cite":11,"quote":"login API"}],"closes":[]}
+              {"person":"Asha","project":"Login","kind":"done","text":"Login API","eta":"","asks":"fyi","stance":"said","cite":11,"quote":"login API done"},
+              {"person":"Bharat","project":"Login","kind":"plan","text":"Payments","eta":"","asks":"fyi","stance":"said","cite":11,"quote":"login API"}],"closes":[]}
             """#
         let (team, store, _, _, source) = try makeTeam(reply: reply)
         try source.loadGroups()
@@ -233,7 +233,7 @@ import WorkbenchCore
         let container = try whatsApp(at: noon)
         let photo = try addPhoto("OTA 4.1.11 installed", to: container, at: noon.addingTimeInterval(120))
         let model = ScriptedModel(
-            #"{"items":[{"person":"Asha","project":"Login","kind":"done","text":"Installed the OTA","eta":"","asks":"team","stance":"said","cite":\#(photo),"quote":"OTA 4.1.11 installed"}],"closes":[]}"#
+            #"{"items":[{"person":"Asha","project":"Login","kind":"done","text":"Installed the OTA","eta":"","asks":"fyi","stance":"said","cite":\#(photo),"quote":"OTA 4.1.11 installed"}],"closes":[]}"#
         )
         let source = try WhatsAppSource(
             store: store, capture: try CaptureService(store: store), task: HelperSpec.team.task, founder: { "Kabir" },
@@ -407,7 +407,7 @@ import WorkbenchCore
         let store = try scratchStore()
         let capture = try CaptureService(store: store)
         let reply = #"""
-            {"items":[{"person":"Asha","project":"Login","kind":"done","text":"Login API","eta":"","asks":"team","stance":"said","cite":11,"quote":"login API done"}],"closes":[]}
+            {"items":[{"person":"Asha","project":"Login","kind":"done","text":"Login API","eta":"","asks":"fyi","stance":"said","cite":11,"quote":"login API done"}],"closes":[]}
             """#
         let model = ScriptedModel(reply)
         let source = try WhatsAppSource(

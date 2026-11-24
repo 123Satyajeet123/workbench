@@ -51,7 +51,12 @@ public struct Summaries: Sendable {
     }
 
     private func groups(of machine: Machine, on day: WorkDay, by field: String) throws -> [Group] {
-        let items = try store.queries.items(of: machine.task, on: day).filter { $0.state != .rejected }
+        let today = try store.queries.items(of: machine.task, on: day)
+        let earlier =
+            try machine.spec.lifecycle.map { lifecycle in
+                try store.queries.openItems(of: machine.task, lifecycle: lifecycle, asOf: day).filter { $0.day < day }
+            } ?? []
+        let items = (earlier + today).filter { $0.state != .rejected }
         let named = Dictionary(grouping: items.filter { !$0[field].isEmpty }, by: { $0[field] })
         let fields = machine.spec.fields.map(\.name)
         let version = try Digest.sha256(Summarizer.instructions + "\n" + Summarizer.schema.jsonText)

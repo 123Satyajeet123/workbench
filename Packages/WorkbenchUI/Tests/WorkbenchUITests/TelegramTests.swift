@@ -148,7 +148,7 @@ nonisolated private let apiHash = "0123456789abcdef0123456789abcdef"
 
     @Test func readingADaySendsTheGroupsLinesAndKeepsTheFacts() async throws {
         let reply = #"""
-            {"items":[{"person":"Asha","project":"Login","kind":"done","text":"Login API","eta":"","asks":"team","stance":"said","cite":11,"quote":"login API done"}],"closes":[]}
+            {"items":[{"person":"Asha","project":"Login","kind":"done","text":"Login API","eta":"","asks":"fyi","stance":"said","cite":11,"quote":"login API done"}],"closes":[]}
             """#
         let (relay, _, _, model, source, service) = try makeRelay(reply: reply)
         try await connected(source)

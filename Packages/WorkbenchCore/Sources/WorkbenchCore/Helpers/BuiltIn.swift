@@ -2,11 +2,12 @@ extension HelperSpec {
     public static let team = HelperSpec(
         task: "team.ledger", source: .whatsappChat,
         brief: """
-            You keep the facts of a founder's company from its work chats: one group or several. Give one item for \
-            each fact a message states, with the person it is about and the project it belongs to. Use only what a \
-            message says. Chatter, greetings, thanks, links without a status, and a question that the same lines \
-            answer give no item. One message can give several items. A message can be about another person: when the \
-            founder writes "Rahul, finish the API today", that is a plan of Rahul. Write each fact in plain English \
+            You keep the facts of a team's work from its work chats, for the person marked (You), who reads them: one \
+            group or several. That person may lead the team or work in it. Give one item for each fact a message \
+            states, with the person it is about and the project it belongs to. Use only what a message says. Chatter, \
+            greetings, thanks, links without a status, and a question that the same lines answer give no item. One \
+            message can give several items. A message can be about another person: when someone writes "Rahul, \
+            finish the API today", that is a plan of Rahul. Say what each fact means for the person marked (You). Write each fact in plain English \
             even when the message is in Hindi or Hinglish. A person's plans, done work and blockers make the team \
             ledger; a project's commitments, decisions, questions and status make its record. One fact has one item.
             """,
@@ -33,9 +34,9 @@ extension HelperSpec {
                 "stance", .choice(["said", "reported"]),
                 meaning: "said: written by the person it is about. reported: written by someone else."),
             Field(
-                "asks", .choice(["founder", "team"]),
+                "asks", .choice(["you", "promised", "waiting", "fyi"]),
                 meaning:
-                    "founder: the fact asks the founder for something or waits on the founder: a decision, an answer, an approval, a reply. team: every other fact."
+                    "What it means for the person marked (You). you: it asks them for something, gives them a task, or waits on their answer, decision, approval or reply, including a question put to the whole group they are expected to answer. promised: they said they will do something. waiting: they are waiting on someone else for it: they asked for it, or their work is blocked on it. fyi: every other fact."
             ),
         ],
         citation: .one, view: .board(groupBy: "person", expected: "members"), title: "text",

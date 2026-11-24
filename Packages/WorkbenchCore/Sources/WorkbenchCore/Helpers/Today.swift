@@ -1,7 +1,18 @@
 import Foundation
 
 extension Item {
-    public var asksFounder: Bool { self["asks"] == "founder" }
+    public enum ForYou: Sendable, Equatable { case asked, promised, waiting, fyi }
+
+    public var forYou: ForYou {
+        switch self["asks"] {
+        case "you", "founder": .asked
+        case "promised": .promised
+        case "waiting": .waiting
+        default: .fyi
+        }
+    }
+
+    public var asksFounder: Bool { forYou == .asked }
 
     public var dueDay: WorkDay? { WorkDay(self["eta"]) }
 
@@ -17,6 +28,8 @@ public struct Need: Sendable, Equatable, Identifiable {
         case act
         case watch
         case asks
+        case promised
+        case waiting
         case due(WorkDay)
     }
 
@@ -33,10 +46,12 @@ public enum Needs {
         let act = listed.filter { $0["severity"] == "act" }.map { Need(item: $0, reason: .act) }
         let watch = listed.filter { $0["severity"] == "watch" }.map { Need(item: $0, reason: .watch) }
         let asks = open.filter(\.asksFounder).map { Need(item: $0, reason: .asks) }
-        let due = open.filter { !$0.asksFounder }.compactMap { fact in
+        let promised = open.filter { $0.forYou == .promised }.map { Need(item: $0, reason: .promised) }
+        let waiting = open.filter { $0.forYou == .waiting }.map { Need(item: $0, reason: .waiting) }
+        let due = open.filter { $0.forYou == .fyi }.compactMap { fact in
             fact.dueDay.flatMap { $0 <= today ? (day: $0, need: Need(item: fact, reason: .due($0))) : nil }
         }
-        return act + asks + due.sorted { $0.day < $1.day }.map(\.need) + watch
+        return act + asks + due.sorted { $0.day < $1.day }.map(\.need) + promised + waiting + watch
     }
 }
 

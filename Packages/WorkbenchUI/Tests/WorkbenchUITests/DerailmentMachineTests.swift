@@ -13,7 +13,7 @@ import WorkbenchCore
         Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: Date(timeIntervalSince1970: 1_790_000_000))!
     }()
 
-    private static let pipKey = "You keep the facts of a founder's company"
+    private static let pipKey = "You keep the facts of a team's work"
     private static let sentinelKey = "You watch a founder's work for what is going off track"
     private static let overdue =
         #"{"items":[{"kind":"overdue","project":"Login API","severity":"act","next":"Ask Asha for the login API","reason":"Asked for yesterday, no sign it shipped","facts":["F1"],"lines":[],"quote":"login API done"}]}"#
@@ -34,7 +34,7 @@ import WorkbenchCore
         let container = try whatsApp(at: noon)
         let model = KeyedModel([
             Self.pipKey:
-                #"{"items":[{"kind":"commitment","text":"Ship the login API","person":"Asha","project":"Login API","eta":"","asks":"team","stance":"said","cite":11,"quote":"login API done"}],"closes":[]}"#,
+                #"{"items":[{"kind":"commitment","text":"Ship the login API","person":"Asha","project":"Login API","eta":"","asks":"fyi","stance":"said","cite":11,"quote":"login API done"}],"closes":[]}"#,
             Self.sentinelKey: Self.overdue,
         ])
         let notifier = FakeNotifier()

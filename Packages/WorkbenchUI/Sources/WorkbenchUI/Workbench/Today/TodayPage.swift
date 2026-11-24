@@ -17,8 +17,8 @@ struct TodayBody: View {
             needsYou
             meetings
             fromCalls
-            team
             projects
+            team
             if let brief { YesterdayBrief(brief: brief) }
         }
         .animation(Motion.settle(reduceMotion: reduceMotion), value: model.revision)
@@ -26,10 +26,14 @@ struct TodayBody: View {
 
     @ViewBuilder private var needsYou: some View {
         if !model.needs.isEmpty {
-            TodaySection("Needs you", count: model.needs.count) {
-                ForEach(model.needs) { need in
-                    FactLine(item: need.item, model: model, flag: label(need.reason), flagTone: tone(need.reason))
-                        .transition(.opacity)
+            let groups = model.needGroups
+            TodaySection("Needs you", count: groups.count) {
+                ForEach(groups, id: \.first?.id) { group in
+                    FactLine(
+                        items: group.map(\.item), model: model, flag: label(group[0].reason),
+                        flagTone: tone(group[0].reason)
+                    )
+                    .transition(.opacity)
                 }
             }
         }
@@ -71,6 +75,8 @@ struct TodayBody: View {
         case .act: "Act today"
         case .watch: "Watch"
         case .asks: "Asks you"
+        case .promised: "You promised"
+        case .waiting: "Waiting"
         case .due(let day): day < model.today ? "Overdue" : "Due today"
         }
     }
@@ -78,7 +84,8 @@ struct TodayBody: View {
     private func tone(_ reason: Need.Reason) -> Tone {
         switch reason {
         case .act: .bad
-        case .watch, .asks, .due: .attention
+        case .watch, .asks, .promised, .due: .attention
+        case .waiting: .neutral
         }
     }
 }
@@ -113,7 +120,9 @@ struct SummaryLineRow: View {
     var body: some View {
         Fold {
             VStack(alignment: .leading, spacing: Space.xs) {
-                ForEach(row.facts) { FactLine(item: $0, model: model).transition(.opacity) }
+                ForEach(TodayModel.bundles(row.facts, key: TodayModel.copyKey), id: \.first?.id) { copies in
+                    FactLine(items: copies, model: model).transition(.opacity)
+                }
             }
             .padding(.leading, Space.s)
         } label: {

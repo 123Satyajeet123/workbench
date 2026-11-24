@@ -2,10 +2,23 @@ import SwiftUI
 import WorkbenchCore
 
 struct FactLine: View {
-    let item: Item
+    let items: [Item]
     let model: TodayModel
     var flag: String?
     var flagTone: Tone = .attention
+
+    init(item: Item, model: TodayModel, flag: String? = nil, flagTone: Tone = .attention) {
+        self.init(items: [item], model: model, flag: flag, flagTone: flagTone)
+    }
+
+    init(items: [Item], model: TodayModel, flag: String? = nil, flagTone: Tone = .attention) {
+        self.items = items
+        self.model = model
+        self.flag = flag
+        self.flagTone = flagTone
+    }
+
+    private var item: Item { items[0] }
 
     @State private var isOpen = false
     @State private var chat: [ChatLine]?
@@ -31,17 +44,21 @@ struct FactLine: View {
                 .buttonStyle(.plain)
                 .accessibilityHint("Shows the message it came from")
                 Spacer(minLength: Space.m)
-                FactActions(items: [item], summary: model.title(of: item), model: model)
+                FactActions(items: items, summary: model.title(of: item), model: model)
             }
             if isOpen { source }
         }
         .padding(.vertical, Space.xs)
     }
 
-    private var isDone: Bool { model.isDone([item]) }
+    private var isDone: Bool { model.isDone(items) }
 
     private var meta: String {
-        var parts = [item["person"], item["project"]].filter { !$0.isEmpty }
+        var people: [String] = []
+        for person in items.map({ $0["person"] }) where !person.isEmpty && !people.contains(person) {
+            people.append(person)
+        }
+        var parts = [people.formatted(.list(type: .and)), item["project"]].filter { !$0.isEmpty }
         if let due = item.dueDay {
             parts.append("due \(due.start.formatted(.dateTime.weekday(.abbreviated).day().month()))")
         }

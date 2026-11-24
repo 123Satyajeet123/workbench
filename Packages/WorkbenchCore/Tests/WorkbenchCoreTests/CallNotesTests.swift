@@ -116,7 +116,7 @@ struct CallNoteStoreTests {
 
         let open = try store.queries.openCallActions()
         #expect(open.map { $0["text"] } == ["Send the deck", "Fix the login bug"], "the unsaid one is left out")
-        #expect(open.map { $0["asks"] } == ["founder", "team"])
+        #expect(open.map { $0["asks"] } == ["promised", "waiting"])
         #expect(open.map(\.dueDay?.description) == [nil, "2026-11-27"])
         #expect(open.allSatisfy { $0.source == .call && $0["project"] == "Google Meet · Weekly sync" })
         #expect(open.last?.start == call.startedAt.addingTimeInterval(40))

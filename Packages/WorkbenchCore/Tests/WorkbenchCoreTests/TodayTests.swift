@@ -40,6 +40,15 @@ private func closed(_ item: Item) -> Item {
         Needs.pick(facts: facts, findings: findings, today: today, now: t0)
     }
 
+    @Test func whatIsAskedOfYouThenWhatIsDueThenWhatYouPromisedThenWhatYouWaitOn() {
+        let needs = pick(facts: [
+            fact(1, asks: "waiting"), fact(2, asks: "promised"), fact(3, asks: "you"), fact(4, asks: "fyi"),
+            fact(5, eta: today.description), fact(6, asks: "founder"),
+        ])
+        #expect(needs.map(\.id) == [3, 6, 5, 2, 1])
+        #expect(needs.map(\.reason) == [.asks, .asks, .due(today), .promised, .waiting])
+    }
+
     @Test func factsThatAskTheFounderAndFactsDueTodayNeedYouAndOtherFactsDoNot() {
         let needs = pick(facts: [
             fact(1, asks: "founder"), fact(2, eta: today.description), fact(3, eta: today.adding(days: 1).description),

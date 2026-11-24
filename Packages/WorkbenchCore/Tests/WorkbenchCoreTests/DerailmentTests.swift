@@ -39,7 +39,7 @@ private func reply(_ findings: String...) -> String { #"{"items":["# + findings.
         let store = try makeStore()
         let pip = try store.createMachine(from: .team, name: "Pip")
         let factsReply =
-            #"{"items":[{"kind":"commitment","text":"Send the deck","person":"Asha","project":"Deck","eta":"Fri 25 Sep","asks":"team","stance":"said","cite":1,"quote":"send the deck"},{"kind":"question","text":"Hire a designer?","person":"Raj","project":"Team","eta":"","asks":"team","stance":"said","cite":2,"quote":"hire a designer?"}],"closes":[]}"#
+            #"{"items":[{"kind":"commitment","text":"Send the deck","person":"Asha","project":"Deck","eta":"Fri 25 Sep","asks":"fyi","stance":"said","cite":1,"quote":"send the deck"},{"kind":"question","text":"Hire a designer?","person":"Raj","project":"Team","eta":"","asks":"fyi","stance":"said","cite":2,"quote":"hire a designer?"}],"closes":[]}"#
         let reader = HelperReader(spec: pip.spec, model: RecordedModel(ScriptedModel(factsReply), store: store))
         let result = try await reader.read(day: first, scope: "work", evidence: dayOne)
         try store.saveReading(result, of: pip.spec, day: first, scope: "work", grant: chatGrant)
@@ -61,9 +61,9 @@ private func reply(_ findings: String...) -> String { #"{"items":["# + findings.
         let (store, sentinel) = try await watch()
         let (result, model) = try await read(store, sentinel, reply(finding()))
         let input = try #require(model.inputs.withLock { $0.first })
-        #expect(input.contains("Still open from earlier days:\nF1 (\(first)) asks=team eta=Fri 25 Sep kind=commitment"))
+        #expect(input.contains("Still open from earlier days:\nF1 (\(first)) asks=fyi eta=Fri 25 Sep kind=commitment"))
         #expect(input.contains(#"person=Asha project=Deck stance=said text=Send the deck — "send the deck""#))
-        #expect(input.contains("F2 (\(first)) asks=team eta= kind=question"))
+        #expect(input.contains("F2 (\(first)) asks=fyi eta= kind=question"))
         #expect(result.items.count == 1 && result.dropped == 0)
 
         try store.saveReading(result, of: sentinel, day: second, scope: "work", grant: chatGrant, replacing: false)
@@ -79,7 +79,7 @@ private func reply(_ findings: String...) -> String { #"{"items":["# + findings.
         let relay = try store.createMachine(from: .teamTelegram, name: "Relay")
         let timeline = try store.createMachine(from: .timeline, name: "Timeline")
         let reply =
-            #"{"items":[{"kind":"blocker","text":"Waiting on the API keys","person":"Raj","project":"Payments","eta":"","asks":"founder","stance":"said","cite":1,"quote":"send the deck"}],"closes":[]}"#
+            #"{"items":[{"kind":"blocker","text":"Waiting on the API keys","person":"Raj","project":"Payments","eta":"","asks":"you","stance":"said","cite":1,"quote":"send the deck"}],"closes":[]}"#
         let reader = HelperReader(spec: relay.spec, model: RecordedModel(ScriptedModel(reply), store: store))
         let result = try await reader.read(day: first, scope: "group", evidence: dayOne)
         try store.saveReading(
@@ -208,7 +208,7 @@ private func reply(_ findings: String...) -> String { #"{"items":["# + findings.
         let (result, model) = try await read(store, sentinel, reply(silent), day: second, evidence: quietDay)
         #expect(model.inputs.withLock { $0.count } == 1)
         let input = try #require(model.inputs.withLock { $0.first })
-        #expect(input.contains("Work day: \(second)") && input.contains("F1 (\(first)) asks=team eta=Fri 25 Sep"))
+        #expect(input.contains("Work day: \(second)") && input.contains("F1 (\(first)) asks=fyi eta=Fri 25 Sep"))
         let item = try #require(result.items.first)
         #expect(result.items.count == 1 && result.run != nil)
         #expect(item.start == second.start && item.end == second.start && item.citeFirst == 0)

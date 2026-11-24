@@ -104,7 +104,7 @@ enum TodaySample {
                 citeLast: Int64(index + 1), start: at, end: at,
                 fields: [
                     "person": fact.person, "project": fact.project, "kind": fact.kind, "text": fact.text, "eta": due,
-                    "stance": "said", "asks": fact.asksFounder ? "founder" : "team",
+                    "stance": "said", "asks": fact.asksFounder ? "you" : "fyi",
                 ], quote: fact.quote, run: run)
         }
         try store.saveReading(

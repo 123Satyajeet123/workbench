@@ -26,7 +26,7 @@ extension Store {
                 let fields = [
                     "kind": "commitment", "person": action.owner, "project": call, "text": text,
                     "eta": WorkDay(action.due)?.description ?? "",
-                    "asks": Self.isFounder(action.owner, founder) ? "founder" : "team", "stance": "said",
+                    "asks": Self.isFounder(action.owner, founder) ? "promised" : "waiting", "stance": "said",
                     CallAction.callField: String(recording.id),
                 ]
                 return try Self.insertItem(

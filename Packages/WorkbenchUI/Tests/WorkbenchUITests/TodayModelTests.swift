@@ -53,7 +53,7 @@ import WorkbenchCore
         let day = try await setup()
         let relay = try day.store.createMachine(from: .teamTelegram, name: "Relay")
         let reply =
-            #"{"items":[{"kind":"blocker","text":"Waiting on the API keys","person":"Neel","project":"Payments","eta":"","asks":"founder","stance":"said","cite":1,"quote":"need the API keys"}],"closes":[]}"#
+            #"{"items":[{"kind":"blocker","text":"Waiting on the API keys","person":"Neel","project":"Payments","eta":"","asks":"you","stance":"said","cite":1,"quote":"need the API keys"}],"closes":[]}"#
         let evidence = EvidenceSet(
             lines: [Evidence(id: 1, start: noon, line: "Neel: need the API keys", quotable: ["need the API keys"])],
             context: ["members": ["Neel"]])
@@ -132,6 +132,20 @@ import WorkbenchCore
         let saved = try day.store.queries.items(of: question.task, on: question.day).first { $0.id == question.id }
         #expect(saved?.state == .rejected)
         #expect(review.question?.id != question.id)
+    }
+
+    @Test func oneMessageGivenToThreePeopleIsOneRowAndDoneClosesItForAll() async throws {
+        let day = try await setup(sample: false)
+        func copy(_ person: String, text: String = "Update the status of outstanding issues") -> Item {
+            Item(
+                task: day.pip.spec.task, day: day.today, scope: "", source: .whatsapp, citeFirst: 7, citeLast: 7,
+                start: noon, end: noon,
+                fields: ["person": person, "project": "Release", "kind": "plan", "text": text, "asks": "you"],
+                quote: "Kindly update all status", run: RunID(1))
+        }
+        let copies = [copy("Jonathan"), copy("Nishith"), copy("Althaf"), copy("Asha", text: "Ship the build")]
+        let groups = TodayModel.bundles(copies, key: TodayModel.copyKey)
+        #expect(groups.map { $0.map { $0["person"] } } == [["Jonathan", "Nishith", "Althaf"], ["Asha"]])
     }
 
     @Test func undoReopensWhatDoneClosed() async throws {
