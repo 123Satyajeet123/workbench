@@ -40,13 +40,8 @@ struct ReadNote: View {
             }
             if let source = model.source as? TelegramSource {
                 HStack {
-                    Button("Change group", action: source.change)
-                    Button("Ask everyone again") {
-                        Task {
-                            do { try await source.askAgain() } catch { model.problems.report("ask again", error) }
-                        }
-                    }
-                    Button("Stop reading this group") { model.attempt("stop reading the group", source.stopReading) }
+                    Button("Change chats", action: source.change)
+                    Button("Stop reading Telegram") { model.attempt("stop reading Telegram", source.stopReading) }
                 }
             }
             if let source = model.source as? PageSource {
@@ -64,9 +59,10 @@ struct ReadNote: View {
         if let screen = model.source as? ScreenSource { return screenNote(screen) }
         if let pages = model.source as? PageSource { return pageNote(pages) }
         if let mail = model.source as? MailSource { return mailNote(mail) }
-        if let telegram = model.source as? TelegramSource, let consent = telegram.consent {
+        if let telegram = model.source as? TelegramSource, !telegram.chats.isEmpty {
+            let names = telegram.chats.map(\.title).formatted(.list(type: .and))
             return
-                "Reading sends this day's messages of \(telegram.chat?.title ?? "the group") to \(models.choice.title). Everyone in it agreed on \(consent.at.formatted(date: .abbreviated, time: .omitted)). If anyone stops agreeing, stop reading this group."
+                "Reading sends this day's messages of \(names) to \(models.choice.title). Everyone in each chat agreed. If anyone stops agreeing, stop reading that chat."
         }
         return
             "Reading sends this day's messages, and the text in its photos (read on this Mac), to \(models.choice.title). Each call is listed on the Usage page."

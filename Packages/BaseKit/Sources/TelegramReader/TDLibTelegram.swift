@@ -55,7 +55,7 @@ public final class TDLibTelegram: TelegramService, @unchecked Sendable {
         try await call(signedIn: false) { try await $0.checkAuthenticationPassword(password: password) }
     }
 
-    public func groups() async throws -> [TelegramChat] {
+    public func chats() async throws -> [TelegramChat] {
         let client = try signedIn()
         let ids: [Int64]
         do {
@@ -77,6 +77,10 @@ public final class TDLibTelegram: TelegramService, @unchecked Sendable {
             case .chatTypeSupergroup(let group) where !group.isChannel:
                 let info = try await call { try await $0.getSupergroup(supergroupId: group.supergroupId) }
                 chats.append(TelegramChat(id: id, title: chat.title, memberCount: info.memberCount))
+            case .chatTypePrivate(let person) where person.userId != locked({ self.me }):
+                let user = try await call { try await $0.getUser(userId: person.userId) }
+                guard case .userTypeRegular = user.type else { continue }
+                chats.append(TelegramChat(id: id, title: remember(user), memberCount: 2, isGroup: false))
             default: continue
             }
         }
@@ -101,6 +105,9 @@ public final class TDLibTelegram: TelegramService, @unchecked Sendable {
         let chat = try await call { try await $0.getChat(chatId: chatID) }
         var members: [ChatMember] = []
         switch chat.type {
+        case .chatTypePrivate(let person):
+            let user = try await call { try await $0.getUser(userId: person.userId) }
+            return [TelegramMember(id: user.id, name: remember(user))]
         case .chatTypeBasicGroup(let group):
             members = try await call { try await $0.getBasicGroupFullInfo(basicGroupId: group.basicGroupId).members }
         case .chatTypeSupergroup(let group):

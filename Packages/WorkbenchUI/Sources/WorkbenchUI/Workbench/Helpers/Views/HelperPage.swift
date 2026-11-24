@@ -22,7 +22,9 @@ extension HelperModel {
             if source.readsEveryChat { return "Every WhatsApp chat" }
             return source.isSeveral ? "\(source.chats.count) chats" : source.chat?.name
         }
-        if let source = source as? TelegramSource, let chat = source.chat { return "Telegram · \(chat.title)" }
+        if let source = source as? TelegramSource, !source.chats.isEmpty {
+            return source.chat.map { "Telegram · \($0.title)" } ?? "Telegram · \(source.chats.count) chats"
+        }
         if let source = source as? PageSource, !source.sites.isEmpty { return source.sites.joined(separator: ", ") }
         if let source = source as? MailSource, source.isReady {
             return "Gmail · " + source.labels.joined(separator: ", ")

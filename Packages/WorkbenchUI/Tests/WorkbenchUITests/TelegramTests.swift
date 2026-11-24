@@ -10,6 +10,7 @@ import WorkbenchCore
 
 private final class FakeTelegram: TelegramService, Sendable {
     let people = Mutex<[TelegramMember]>([])
+    let peopleByChat = Mutex<[Int64: [TelegramMember]]>([:])
     let history = Mutex<[TelegramMessage]>([])
     let connected = Mutex<[TelegramKeys]>([])
     let tags = Mutex<[String]>([])
@@ -29,8 +30,10 @@ private final class FakeTelegram: TelegramService, Sendable {
         report.withLock { $0 }?(.paused)
     }
     func checkPassword(_ password: String) async throws {}
-    func groups() async throws -> [TelegramChat] { [team, family] }
-    func members(of chat: Int64) async throws -> [TelegramMember] { people.withLock { $0 } }
+    func chats() async throws -> [TelegramChat] { [team, family, ravi] }
+    func members(of chat: Int64) async throws -> [TelegramMember] {
+        peopleByChat.withLock { $0[chat] } ?? people.withLock { $0 }
+    }
     func messages(in chat: Int64, from start: Date, to end: Date, me: String) async throws -> [TelegramMessage] {
         tags.withLock { $0.append(me) }
         return history.withLock { $0 }
@@ -40,6 +43,7 @@ private final class FakeTelegram: TelegramService, Sendable {
 
 nonisolated private let team = TelegramChat(id: -100_111, title: "Acme team", memberCount: 3)
 nonisolated private let family = TelegramChat(id: -100_222, title: "Family", memberCount: 5)
+nonisolated private let ravi = TelegramChat(id: 777, title: "Ravi", memberCount: 2, isGroup: false)
 nonisolated private let asha = TelegramMember(id: 1, name: "Asha")
 nonisolated private let bharat = TelegramMember(id: 2, name: "Bharat")
 nonisolated private let apiHash = "0123456789abcdef0123456789abcdef"
@@ -131,19 +135,21 @@ nonisolated private let apiHash = "0123456789abcdef0123456789abcdef"
     @Test func aGroupIsReadOnlyAfterYouConfirmEveryoneInItAgreed() async throws {
         let (relay, store, capture, _, source, _) = try makeRelay()
         try await connected(source)
-        try await source.loadGroups()
+        try await source.loadChats()
         try await source.ask(team)
         #expect(source.askingPeople == [asha, bharat])
         #expect(!relay.isReady && capture.policy.allowList[.telegram, default: []].isEmpty)
 
         try source.confirmEveryoneAgreed()
-        #expect(relay.isReady && source.asking == nil && !source.isChanging)
+        #expect(relay.isReady && source.asking == nil && relay.isChoosingSource, "you can add more chats")
+        source.keep()
+        #expect(!relay.isChoosingSource)
         #expect(capture.policy.allowList[.telegram] == [team.label])
         #expect(capture.policy.authorize(CaptureRequest(kind: .telegram, label: family.label), at: noon).grant == nil)
         let reopened = try TelegramSource(
             store: store, capture: capture, account: source.account, task: HelperSpec.teamTelegram.task,
             founder: { "Kabir" })
-        #expect(reopened.chat == team && reopened.consent?.people == [asha, bharat] && reopened.isReady)
+        #expect(reopened.chat == team && reopened.consent(of: team)?.people == [asha, bharat] && reopened.isReady)
     }
 
     @Test func readingADaySendsTheGroupsLinesAndKeepsTheFacts() async throws {
@@ -189,10 +195,13 @@ nonisolated private let apiHash = "0123456789abcdef0123456789abcdef"
         #expect(model.inputs.withLock { $0.isEmpty })
         #expect(relay.problem?.contains("Chitra") == true)
 
-        try await source.askAgain()
+        #expect(source.paused[team.id] == [chitra])
+        try await source.askAgain(team)
         #expect(relay.isChoosingSource && source.askingPeople.contains(chitra))
         try source.confirmEveryoneAgreed()
-        #expect(source.consent?.people.contains(chitra) == true && !relay.isChoosingSource)
+        #expect(source.consent(of: team)?.people.contains(chitra) == true && source.paused.isEmpty)
+        source.keep()
+        #expect(!relay.isChoosingSource)
     }
 
     @Test func stoppingForgetsTheGroupAndTakesBackItsPermission() async throws {
@@ -205,6 +214,75 @@ nonisolated private let apiHash = "0123456789abcdef0123456789abcdef"
         let reopened = try TelegramSource(
             store: store, capture: capture, account: source.account, task: HelperSpec.teamTelegram.task,
             founder: { "Kabir" })
-        #expect(reopened.chat == nil && reopened.consent == nil)
+        #expect(reopened.chats.isEmpty && reopened.consents.isEmpty)
+    }
+
+    @Test func severalChatsAreReadTogetherTaggedByNameAndANewcomerPausesOnlyTheirGroup() async throws {
+        let (relay, _, capture, model, source, service) = try makeRelay()
+        try await connected(source)
+        try await source.loadChats()
+        #expect(source.available.map(\.isGroup) == [true, true, false], "groups and direct chats")
+        try await source.ask(team)
+        try source.confirmEveryoneAgreed()
+        source.change()
+        service.peopleByChat.withLock { $0[ravi.id] = [TelegramMember(id: 9, name: "Ravi")] }
+        try await source.ask(ravi)
+        try source.confirmEveryoneAgreed()
+        source.keep()
+        #expect(source.chats == [team, ravi] && capture.policy.allowList[.telegram] == [team.label, ravi.label])
+        service.history.withLock {
+            $0 = [
+                TelegramMessage(
+                    id: 1, chat: team.id, date: noon, kind: .text, sender: "Asha", isOutgoing: false, text: "API done"),
+                TelegramMessage(
+                    id: 2, chat: ravi.id, date: noon, kind: .text, sender: "Ravi", isOutgoing: false, text: "call at 5?"
+                ),
+            ]
+        }
+        await relay.read()
+        let input = try #require(model.inputs.withLock { $0.last })
+        #expect(input.contains("[Acme team] Asha: API done") && input.contains("[Ravi] Ravi: call at 5?"))
+
+        service.people.withLock { $0.append(TelegramMember(id: 3, name: "Chitra")) }
+        let lines = try await source.evidence(on: WorkDay(containing: noon)).lines
+        #expect(lines.map(\.line) == ["[Ravi] Ravi: call at 5?"], "the group pauses; the direct chat is still read")
+        #expect(source.paused[team.id]?.map(\.name) == ["Chitra"])
+    }
+
+    @Test func aLaterMessageInAChatWithSmallerNumbersIsStillNew() async throws {
+        let (relay, _, _, model, source, service) = try makeRelay(reply: #"{"items":[],"closes":[]}"#)
+        try await connected(source)
+        service.peopleByChat.withLock { $0[ravi.id] = [TelegramMember(id: 9, name: "Ravi")] }
+        for chat in [team, ravi] {
+            source.change()
+            try await source.ask(chat)
+            try source.confirmEveryoneAgreed()
+        }
+        source.keep()
+        func say(_ id: Int64, in chat: TelegramChat, _ text: String, at minutes: Double) -> TelegramMessage {
+            TelegramMessage(
+                id: id, chat: chat.id, date: noon.addingTimeInterval(minutes * 60), kind: .text, sender: chat.title,
+                isOutgoing: false, text: text)
+        }
+        service.history.withLock { $0 = [say(5_000, in: team, "standup at 10", at: 0), say(2, in: ravi, "hi", at: 1)] }
+        await relay.read()
+        service.history.withLock { $0.append(say(3, in: ravi, "can we move to 6?", at: 30)) }
+        await relay.read()
+        #expect(model.inputs.withLock { $0.count } == 2)
+        #expect(
+            model.inputs.withLock {
+                $0.last?.contains("New since the last reading") == true
+                    && $0.last?.contains("can we move to 6?") == true
+            })
+    }
+
+    @Test func aMachineThatReadOneGroupKeepsIt() async throws {
+        let (_, store, capture, _, source, _) = try makeRelay()
+        let task = HelperSpec.teamTelegram.task
+        try MachineKey.telegramChat(task).save(team, to: store)
+        try MachineKey.telegramConsent(task).save(TelegramConsent(chat: team.id, people: [asha], at: noon), to: store)
+        let reopened = try TelegramSource(
+            store: store, capture: capture, account: source.account, task: task, founder: { "Kabir" })
+        #expect(reopened.chats == [team] && reopened.consent(of: team)?.people == [asha] && reopened.isReady)
     }
 }

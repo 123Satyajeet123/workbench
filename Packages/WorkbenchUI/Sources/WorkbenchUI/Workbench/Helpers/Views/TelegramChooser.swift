@@ -11,16 +11,20 @@ struct TelegramChooser: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.m) {
             Text(
-                "\(model.name) reads one Telegram group, only after every person in it agrees, and only the day you ask it to."
+                "\(model.name) reads the Telegram chats you choose, groups or direct, each only after every person in it agrees, and only the day you ask it to."
             )
             .foregroundStyle(.supporting)
-            if let group = source.asking {
-                TelegramConsentCard(model: model, source: source, group: group)
+            if let chat = source.asking {
+                TelegramConsentCard(model: model, source: source, chat: chat)
             } else {
                 step
             }
-            if source.isChanging, let current = model.chosenSource {
-                Button("Keep \(current)", action: source.keep)
+            if source.isChanging, !source.chats.isEmpty, source.asking == nil {
+                Button(
+                    source.chats.count == 1 ? "Done · read 1 chat" : "Done · read \(source.chats.count) chats",
+                    action: source.keep
+                )
+                .buttonStyle(.primary)
             }
         }
         .task { model.attempt("connect to Telegram") { try source.account.resume() } }
@@ -35,7 +39,7 @@ struct TelegramChooser: View {
         case .connecting: ProgressView("Connecting to Telegram…").controlSize(.small)
         case .scan(let link): TelegramScanCard(link: link)
         case .password(let hint): TelegramPasswordCard(model: model, account: source.account, hint: hint)
-        case .ready(let name): TelegramGroupsCard(model: model, source: source, name: name)
+        case .ready(let name): TelegramChatsCard(model: model, source: source, name: name)
         }
     }
 }
@@ -174,7 +178,7 @@ private struct TelegramPasswordCard: View {
     }
 }
 
-private struct TelegramGroupsCard: View {
+private struct TelegramChatsCard: View {
     let model: HelperModel
     let source: TelegramSource
     let name: String
@@ -182,34 +186,63 @@ private struct TelegramGroupsCard: View {
     @State private var isLoading = false
 
     var body: some View {
-        Card(title: "One group", symbol: "person.3") {
-            Text("Signed in to Telegram as \(name). Choose your team's group.").foregroundStyle(.supporting)
-            if source.groups.isEmpty {
-                Button(isLoading ? "Listing your groups…" : "Show my Telegram groups") {
-                    run("list your Telegram groups", source.loadGroups)
+        Card(title: "Chats", symbol: "bubble.left.and.bubble.right") {
+            Text("Signed in to Telegram as \(name). Add the groups and direct chats \(model.name) reads.")
+                .foregroundStyle(.supporting)
+            if !source.chats.isEmpty { chosen }
+            if source.available.isEmpty {
+                Button(isLoading ? "Listing your chats…" : "Add a chat") {
+                    run("list your Telegram chats", source.loadChats)
                 }
                 .buttonStyle(.primary).disabled(isLoading)
             } else {
-                TextField("Search your groups", text: $query, prompt: Text("Search your groups"))
+                TextField("Search your chats", text: $query, prompt: Text("Search your chats"))
                     .textFieldStyle(.roundedBorder)
-                let found = FuzzySearch.filter(source.groups, by: query, name: \.title)
-                if found.isEmpty { Text("No group matches “\(query)”.").foregroundStyle(.supporting) }
+                let open = source.available.filter { chat in !source.chats.contains { $0.id == chat.id } }
+                let found = FuzzySearch.filter(open, by: query, name: \.title)
+                if found.isEmpty { Text("No chat matches “\(query)”.").foregroundStyle(.supporting) }
                 VStack(alignment: .leading, spacing: 0) {
-                    ForEach(found) { group in
+                    ForEach(found.prefix(60)) { chat in
                         HStack {
-                            Text(group.title).lineLimit(1)
-                            Text("\(group.memberCount) people").textStyle(.callout).foregroundStyle(.supporting)
+                            Image(systemName: chat.isGroup ? "person.3" : "person").foregroundStyle(.supporting)
+                                .frame(width: 20)
+                            Text(chat.title).lineLimit(1)
+                            Text(chat.isGroup ? "\(chat.memberCount) people" : "Direct chat").textStyle(.callout)
+                                .foregroundStyle(.supporting)
                             Spacer()
-                            Button("Choose") { run("list the group's members") { try await source.ask(group) } }
+                            Button("Add") { run("list the chat's people") { try await source.ask(chat) } }
                                 .buttonStyle(.ghost).foregroundStyle(.linkText)
                         }
                         .padding(.vertical, Space.xs)
-                        if group.id != found.last?.id { Divider() }
+                        if chat.id != found.prefix(60).last?.id { Divider() }
                     }
                 }
             }
             Button("Sign out of Telegram") { run("sign out of Telegram", source.account.signOut) }
                 .buttonStyle(.ghost).foregroundStyle(.supporting)
+        }
+    }
+
+    private var chosen: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(source.chats) { chat in
+                HStack {
+                    Image(systemName: chat.isGroup ? "person.3.fill" : "person.fill").foregroundStyle(.supporting)
+                        .frame(width: 20)
+                    Text(chat.title).fontWeight(.medium).lineLimit(1)
+                    if let newcomers = source.paused[chat.id] {
+                        Text("Paused: \(newcomers.map(\.name).formatted(.list(type: .and))) joined")
+                            .textStyle(.callout).foregroundStyle(Tone.attention.color)
+                        Button("Ask again") { run("list the chat's people") { try await source.askAgain(chat) } }
+                            .buttonStyle(.ghost).foregroundStyle(.linkText)
+                    }
+                    Spacer()
+                    Button("Remove") { model.attempt("stop reading \(chat.title)") { try source.remove(chat) } }
+                        .buttonStyle(.ghost).foregroundStyle(.supporting)
+                }
+                .padding(.vertical, Space.xs)
+                Divider()
+            }
         }
     }
 
@@ -225,34 +258,44 @@ private struct TelegramGroupsCard: View {
 private struct TelegramConsentCard: View {
     let model: HelperModel
     let source: TelegramSource
-    let group: TelegramChat
+    let chat: TelegramChat
     @Environment(ModelSettings.self) private var models
     @State private var agreed = false
 
     var body: some View {
-        Card(title: "Has everyone in \(group.title) agreed?", symbol: "hand.raised") {
+        Card(
+            title: chat.isGroup ? "Has everyone in \(chat.title) agreed?" : "Has \(chat.title) agreed?",
+            symbol: "hand.raised"
+        ) {
             Text(
-                "Telegram lets an app pass a chat to an AI model only when every person in it agrees. \(model.name) sends this group's messages to \(models.choice.title) to keep your team's facts. Ask each person below and tell them that."
+                "Telegram lets an app pass a chat to an AI model only when every person in it agrees, chat by chat. \(model.name) sends this chat's messages to \(models.choice.title) to keep your team's facts. Ask \(chat.isGroup ? "each person below" : chat.title) and tell them that."
             )
             .foregroundStyle(.supporting)
-            Text(people).textStyle(.callout)
-            if source.askingPeople.count + 1 < group.memberCount {
-                Text(
-                    "Telegram shows \(source.askingPeople.count + 1) of the \(group.memberCount) people here. Ask every one of them, listed or not."
-                )
-                .textStyle(.callout).foregroundStyle(.supporting)
+            if chat.isGroup {
+                Text(people).textStyle(.callout)
+                if source.askingPeople.count + 1 < chat.memberCount {
+                    Text(
+                        "Telegram shows \(source.askingPeople.count + 1) of the \(chat.memberCount) people here. Ask every one of them, listed or not."
+                    )
+                    .textStyle(.callout).foregroundStyle(.supporting)
+                }
             }
-            Toggle("Every person in this group has agreed", isOn: $agreed).toggleStyle(.checkbox)
+            Toggle(chat.isGroup ? "Every person in this group has agreed" : "\(chat.title) has agreed", isOn: $agreed)
+                .toggleStyle(.checkbox)
             HStack {
-                Button("Read this group") {
-                    model.attempt("save the group", source.confirmEveryoneAgreed)
+                Button("Read this chat") {
+                    model.attempt("save the chat", source.confirmEveryoneAgreed)
                     model.reload()
                 }
                 .buttonStyle(.primary).disabled(!agreed)
-                Button("Back", action: source.backToGroups)
+                Button("Back", action: source.backToChats)
             }
-            Text("If someone new joins, \(model.name) stops reading and asks you again.")
+            if chat.isGroup {
+                Text(
+                    "If someone new joins, \(model.name) pauses this group and asks you again. Your other chats keep being read."
+                )
                 .textStyle(.callout).foregroundStyle(.supporting)
+            }
         }
     }
 

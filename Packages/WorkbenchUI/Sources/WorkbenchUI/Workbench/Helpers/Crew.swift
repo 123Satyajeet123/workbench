@@ -197,7 +197,7 @@ final class Crew {
 
     private func telegramChats(except task: String) -> Set<String> {
         let others = machines.filter { $0.spec.task != task }.compactMap { $0.source as? TelegramSource }
-        return Set(others.compactMap(\.chat?.label))
+        return Set(others.flatMap(\.chats).map(\.label))
     }
 
     private func source(for machine: Machine) throws -> any MachineSource {

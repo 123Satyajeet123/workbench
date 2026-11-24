@@ -5,6 +5,8 @@ import WorkbenchCore
 public struct TelegramConsentMissing: LocalizedError, Equatable {
     public let people: [TelegramMember]
 
+    public init(people: [TelegramMember]) { self.people = people }
+
     public var errorDescription: String? {
         "Not everyone in this group has agreed yet: \(people.map(\.name).joined(separator: ", ")). Ask them, then confirm again."
     }

@@ -6,11 +6,21 @@ public struct TelegramChat: Codable, Sendable, Equatable, Hashable, Identifiable
     public var id: Int64
     public var title: String
     public var memberCount: Int
+    public var isGroup: Bool
 
-    public init(id: Int64, title: String, memberCount: Int) {
+    public init(id: Int64, title: String, memberCount: Int, isGroup: Bool = true) {
         self.id = id
         self.title = title
         self.memberCount = memberCount
+        self.isGroup = isGroup
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(Int64.self, forKey: .id)
+        title = try values.decode(String.self, forKey: .title)
+        memberCount = try values.decode(Int.self, forKey: .memberCount)
+        isGroup = try values.decodeIfPresent(Bool.self, forKey: .isGroup) ?? true
     }
 
     public var label: String { String(id) }
@@ -89,7 +99,7 @@ public protocol TelegramService: AnyObject, Sendable {
     func connect(_ keys: TelegramKeys, policy: CapturePolicy, onChange: @escaping @Sendable (TelegramLogin) -> Void)
         throws
     func checkPassword(_ password: String) async throws
-    func groups() async throws -> [TelegramChat]
+    func chats() async throws -> [TelegramChat]
     func members(of chat: Int64) async throws -> [TelegramMember]
     func messages(in chat: Int64, from start: Date, to end: Date, me: String) async throws -> [TelegramMessage]
     func signOut() async throws

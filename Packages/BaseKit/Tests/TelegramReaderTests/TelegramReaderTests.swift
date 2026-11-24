@@ -20,7 +20,7 @@ private final class Recorded: TelegramService, @unchecked Sendable {
         throws
     {}
     func checkPassword(_ password: String) async throws {}
-    func groups() async throws -> [TelegramChat] { [] }
+    func chats() async throws -> [TelegramChat] { [] }
     func members(of chat: Int64) async throws -> [TelegramMember] { people }
     func messages(in chat: Int64, from start: Date, to end: Date, me: String) async throws -> [TelegramMessage] {
         asked.append(chat)

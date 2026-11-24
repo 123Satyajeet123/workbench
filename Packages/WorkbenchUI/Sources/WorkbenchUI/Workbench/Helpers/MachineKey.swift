@@ -19,6 +19,10 @@ enum MachineKey {
     static func members(_ task: String) -> StateKey<[WhatsAppMember]> { .json("\(task).members") }
     static func telegramChat(_ task: String) -> StateKey<TelegramChat> { .json("\(task).telegram.chat") }
     static func telegramConsent(_ task: String) -> StateKey<TelegramConsent> { .json("\(task).telegram.consent") }
+    static func telegramChats(_ task: String) -> StateKey<[TelegramChat]> { .json("\(task).telegram.chats") }
+    static func telegramConsents(_ task: String) -> StateKey<[TelegramConsent]> {
+        .json("\(task).telegram.consents")
+    }
     static func agreement(_ task: String) -> StateKey<[PastDeal]> { .json("\(task).agreement") }
     static func drift(_ task: String) -> StateKey<String> { .text("\(task).drift") }
 }
