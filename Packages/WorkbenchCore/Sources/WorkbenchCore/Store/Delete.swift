@@ -5,6 +5,7 @@ public enum DeleteSelector: Sendable {
     case activities(ActivityFilter)
     case kind(SourceKind, before: Date?)
     case machine(String)
+    case recording(Int64)
     case everything(before: Date?)
 }
 
@@ -86,6 +87,8 @@ extension Store {
                     try change(db, machine, name: machine.name, spec: machine.spec, state: .deleted)
                 }
                 return [String]()
+            case .recording(let id):
+                return try removeRecording(db, id)
             case .everything(let cutoff):
                 try removeRunText(db, before: cutoff)
                 try removeTyped(db, before: cutoff)
@@ -144,6 +147,20 @@ extension Store {
             return folders
         }
         return []
+    }
+
+    private func removeRecording(_ db: Database, _ id: Int64) throws -> [String] {
+        let finished = "id = ? AND state != 'recording'"
+        let folders = try String.fetchAll(db, sql: "SELECT folder FROM recording WHERE \(finished)", arguments: [id])
+        guard !folders.isEmpty else { return [] }
+        try db.execute(
+            sql: """
+                DELETE FROM run_text WHERE run_id IN (
+                    SELECT run_id FROM call_note WHERE recording_id = ? AND run_id IS NOT NULL)
+                """, arguments: [id])
+        try db.execute(sql: "DELETE FROM item WHERE task = ? AND scope = ?", arguments: [CallAction.task, String(id)])
+        try db.execute(sql: "DELETE FROM recording WHERE \(finished)", arguments: [id])
+        return folders
     }
 
     private func removeRunText(

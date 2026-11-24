@@ -45,6 +45,7 @@ final class CallNotes {
     private(set) var speech = Speech.checking
     private(set) var notes: [Int64: CallNote] = [:]
     private(set) var working: Set<Int64> = []
+    private(set) var deleted: Set<Int64> = []
     private(set) var place: URL?
     let problems = ProblemSlot()
     var problem: String? { problems.text }
@@ -133,6 +134,15 @@ final class CallNotes {
             problems.show("The English speech model did not download: \(error.localizedDescription)")
         }
         await start()
+    }
+
+    func delete(_ recording: Recording) {
+        problems.attempt("delete the call", clearing: true) {
+            try store.delete(.recording(recording.id))
+            deleted.insert(recording.id)
+        }
+        onFollowUps()
+        refresh()
     }
 
     func retry(_ recording: Recording) async {

@@ -186,6 +186,27 @@ private let summaryReply = #"""
         #expect(fixed.notes[recording.id]?.summary != nil)
     }
 
+    @Test func deletingACallDropsItsNotesAndTellsMochi() async throws {
+        let store = try scratchStore()
+        let recording = try call(in: store)
+        let kept = try call(in: store)
+        let notes = CallNotes(
+            store: store, listener: FakeListener(said: ["them-001.m4a": [TimedText(start: 0, text: "quick update")]]),
+            founder: { "" }, makeModel: { _ in RecordedModel(ScriptedModel(summaryReply), store: store) })
+        await notes.start()
+        #expect(Set(notes.notes.keys) == [recording.id, kept.id])
+        var told = 0
+        notes.onFollowUps = { told += 1 }
+
+        notes.delete(recording)
+
+        #expect(notes.problem == nil)
+        #expect(Set(notes.notes.keys) == [kept.id] && notes.deleted == [recording.id])
+        #expect(try store.queries.recordings().map(\.id) == [kept.id])
+        #expect(try store.queries.callActions().allSatisfy { $0.scope == String(kept.id) })
+        #expect(told == 1)
+    }
+
     @Test func withoutTheSpeechModelNothingIsTranscribedAndTheDownloadIsOffered() async throws {
         let store = try scratchStore()
         let recording = try call(in: store)

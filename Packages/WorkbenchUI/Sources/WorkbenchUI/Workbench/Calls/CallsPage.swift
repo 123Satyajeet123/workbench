@@ -23,7 +23,7 @@ struct CallsPage: View {
             let recordings = capture.recordings(
                 since: Calendar.current.date(byAdding: .day, value: -Self.days, to: .now)!
             )
-            .filter { $0.state != .recording }
+            .filter { $0.state != .recording && !notes.deleted.contains($0.id) }
             if recordings.isEmpty {
                 Text("No call recorded in the last \(Self.days) days.").foregroundStyle(.supporting)
             }
@@ -139,7 +139,9 @@ private struct SpeechBanner: View {
 private struct CallCard: View {
     let recording: Recording
     @Environment(CallNotes.self) private var notes
+    @Environment(CallPlayback.self) private var playback
     @Environment(IdentityModel.self) private var identity
+    @State private var isDeleting = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s) {
@@ -154,6 +156,16 @@ private struct CallCard: View {
         .textStyle(.callout)
         .padding(Space.m)
         .background(.calloutFill, in: .rect(cornerRadius: Radius.card))
+        .confirmationDialog("Delete this call?", isPresented: $isDeleting) {
+            Button("Delete call", role: .destructive) {
+                playback.eject(recording)
+                notes.delete(recording)
+            }
+        } message: {
+            Text(
+                "\(recording.source.label) at \(recording.startedAt.formatted(date: .abbreviated, time: .shortened)). Its audio, transcript, notes and follow-ups in Mochi are deleted. This can't be undone."
+            )
+        }
     }
 
     private var header: some View {
@@ -170,6 +182,7 @@ private struct CallCard: View {
             } else {
                 Text(span).foregroundStyle(.supporting).monospacedDigit()
             }
+            DeleteCallButton { isDeleting = true }.disabled(notes.working.contains(recording.id))
         }
     }
 
@@ -343,6 +356,26 @@ private struct RevealButton: View {
         .animation(.easeOut(duration: 0.15), value: isHovered)
         .help("Reveal in Finder")
         .accessibilityLabel("Reveal in Finder")
+    }
+}
+
+private struct DeleteCallButton: View {
+    let action: () -> Void
+    @State private var isHovered = false
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "trash")
+                .font(.system(size: 13, weight: isHovered ? .bold : .regular))
+                .foregroundStyle(isHovered ? Tone.bad.color : .sidebarIcon)
+                .frame(width: 16, height: 16)
+        }
+        .buttonStyle(.ghost)
+        .onHover { isHovered = $0 && isEnabled }
+        .animation(.easeOut(duration: 0.15), value: isHovered)
+        .help(isEnabled ? "Delete call" : "Wait until the notes are written")
+        .accessibilityLabel("Delete call")
     }
 }
 

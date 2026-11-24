@@ -50,6 +50,16 @@ final class CallPlayback {
         if andPlay { play() }
     }
 
+    func eject(_ recording: Recording) {
+        guard isCurrent(recording) else { return }
+        pause()
+        player.replaceCurrentItem(with: nil)
+        recordingID = nil
+        time = 0
+        duration = 0
+        problem = nil
+    }
+
     func pause() {
         player.pause()
         isPlaying = false

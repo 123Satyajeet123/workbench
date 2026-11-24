@@ -156,6 +156,44 @@ struct CallNoteStoreTests {
         #expect(try store.queries.callActions().isEmpty)
     }
 
+    @Test func deletingOneRecordingDeletesItsAudioNotesFollowUpsAndModelInputOnly() throws {
+        let store = try makeStore()
+        let lines = [CallLine(speaker: .them, start: 0, text: "I will call the bank")]
+        let summary = CallSummary(
+            summary: "Bank", decisions: [],
+            actions: [.init(owner: "Them", text: "Call the bank", quote: "call the bank")])
+        var calls: [(Recording, RunID)] = []
+        for _ in 0..<2 {
+            let call = try recording(store)
+            try store.finishRecording(call.id)
+            let run = try summaryRun(store)
+            try store.saveTranscript(of: call.id, lines: lines)
+            try store.saveSummary(of: call.id, summary: summary, run: run)
+            try store.saveCallActions(of: call, lines: lines, summary: summary, founder: "Kabir", run: run)
+            calls.append((call, run))
+        }
+        let (gone, goneRun) = calls[0]
+        let (kept, keptRun) = calls[1]
+
+        try store.delete(.recording(gone.id))
+
+        #expect(try store.queries.recordings().map(\.id) == [kept.id])
+        #expect(!FileManager.default.fileExists(atPath: gone.folder.path))
+        #expect(FileManager.default.fileExists(atPath: kept.folder.path))
+        #expect(Array(try store.queries.callNotes().keys) == [kept.id])
+        #expect(try store.queries.callActions().map(\.scope) == [String(kept.id)])
+        #expect(try store.queries.runText(of: goneRun) == nil)
+        #expect(try store.queries.runText(of: keptRun) != nil)
+    }
+
+    @Test func aRecordingStillGoingIsNotDeleted() throws {
+        let store = try makeStore()
+        let live = try recording(store)
+        try store.delete(.recording(live.id))
+        #expect(try store.queries.recordings().map(\.id) == [live.id])
+        #expect(FileManager.default.fileExists(atPath: live.folder.path))
+    }
+
     @Test func aSummaryKeptBeforeFollowUpsHadWordsStillReads() throws {
         let old = #"{"summary":"s","decisions":[],"actions":[{"owner":"Asha","text":"Send build"}]}"#
         let summary = try JSONDecoder().decode(CallSummary.self, from: Data(old.utf8))
