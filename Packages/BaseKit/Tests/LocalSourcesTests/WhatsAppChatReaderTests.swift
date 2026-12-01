@@ -93,6 +93,17 @@ import WorkbenchCore
         #expect(entry.text == "@Kabir (You) approve karo, @Kabir (You) bhi, @Rahul")
     }
 
+    @Test func whatsAppBusinessKnowsTheFounderFromItsOwnSettings() async throws {
+        let fixture = try WhatsAppFixture()
+        try fixture.own(
+            phone: "919000000001@s.whatsapp.net", lid: "555555555@lid", app: "group.net.whatsapp.WhatsAppSMB.shared")
+        try fixture.message(chat: 4, type: 0, text: "@555555555 approve karo", member: 1)
+        let group = WhatsAppChatReader(
+            container: fixture.container, chatJID: groupJID, policy: whatsappOn, me: "Kabir (You)")
+        #expect(try await group.entries().last?.text == "@Kabir (You) approve karo")
+        #expect(WhatsAppChatReader.businessContainer.lastPathComponent == "group.net.whatsapp.WhatsAppSMB.shared")
+    }
+
     @Test func theFounderIsNotOneOfTheGroupsMembers() async throws {
         let fixture = try WhatsAppFixture()
         try fixture.run(
@@ -180,6 +191,22 @@ import WorkbenchCore
             _ = try await WhatsAppChatReader(
                 container: fixture.container, chatJIDs: [groupJID, "z@s.whatsapp.net"], policy: policy
             ).read(from: .distantPast, to: .distantFuture)
+        }
+    }
+}
+
+@Suite struct ManyChatsTests {
+    @Test func everyChatIsCheckedAgainstOneReadingOfThePolicy() async throws {
+        let fixture = try WhatsAppFixture()
+        let chats = [groupJID, otherGroupJID] + (0..<50).map { "\($0)@s.whatsapp.net" }
+        let policy = CountingPolicy(CapturePolicy(switches: [.whatsapp: true], allowList: [.whatsapp: Set(chats)]))
+        _ = try await WhatsAppChatReader(container: fixture.container, chatJIDs: chats, policy: policy)
+            .read(from: .distantPast, to: .distantFuture)
+        #expect(policy.reads.withLock { $0 } == 1)
+        let grants = try await policy.grants(for: .whatsapp, labels: chats, at: .now)
+        #expect(grants.count == chats.count && policy.reads.withLock { $0 } == 2)
+        await #expect(throws: ReadError.denied(.labelNotAllowed)) {
+            _ = try await policy.grants(for: .whatsapp, labels: [groupJID, "z@s.whatsapp.net"], at: .now)
         }
     }
 }

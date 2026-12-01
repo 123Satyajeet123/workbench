@@ -21,12 +21,28 @@ struct TeamPicker: View {
                     TextField("Search people", text: $query, prompt: Text("Search people"))
                         .textFieldStyle(.roundedBorder).frame(maxWidth: 320)
                 }
-                ForEach(FuzzySearch.filter(source.members, by: query, name: \.name), id: \.jid) { member in
+                let rows = Self.rows(source.members, query: query, isTeammate: source.isTeammate)
+                ForEach(rows.shown, id: \.jid) { member in
                     Toggle(member.name, isOn: ticked(member)).toggleStyle(.checkbox)
+                }
+                if rows.hidden > 0 {
+                    Text("\(rows.hidden.formatted()) more. Search for a name to find them.")
+                        .textStyle(.callout).foregroundStyle(.supporting)
                 }
             }
         }
         .textStyle(.body)
+    }
+
+    static let limit = 40
+
+    static func rows(_ members: [WhatsAppMember], query: String, isTeammate: (WhatsAppMember) -> Bool) -> (
+        shown: [WhatsAppMember], hidden: Int
+    ) {
+        let found = FuzzySearch.filter(members, by: query, name: \.name)
+        let team = found.filter(isTeammate)
+        let shown = Array((team + found.filter { !isTeammate($0) }).prefix(max(limit, team.count)))
+        return (shown, found.count - shown.count)
     }
 
     private func ticked(_ member: WhatsAppMember) -> Binding<Bool> {

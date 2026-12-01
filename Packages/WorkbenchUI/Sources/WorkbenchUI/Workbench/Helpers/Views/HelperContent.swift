@@ -26,6 +26,7 @@ struct HelperContent: View {
     }
 
     @ViewBuilder private var readyContent: some View {
+        SwitchedOffNote(model: model)
         ReadBar(model: model)
         if let question = model.question { HelperQuestion(model: model, item: question) }
         if let notice = model.notice { NoticeRow(text: notice) { model.notice = nil } }

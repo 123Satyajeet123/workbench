@@ -68,9 +68,14 @@ public struct WhatsAppChatReader: Sendable {
         static let group = 1
     }
 
-    public static var defaultContainer: URL {
-        FileManager.default.homeDirectoryForCurrentUser
-            .appending(path: "Library/Group Containers/group.net.whatsapp.WhatsApp.shared")
+    private static let apps = ["group.net.whatsapp.WhatsApp.shared", "group.net.whatsapp.WhatsAppSMB.shared"]
+
+    public static var defaultContainer: URL { container(of: apps[0]) }
+
+    public static var businessContainer: URL { container(of: apps[1]) }
+
+    private static func container(of app: String) -> URL {
+        FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Group Containers/\(app)")
     }
 
     private let container: URL
@@ -156,7 +161,7 @@ public struct WhatsAppChatReader: Sendable {
     public func read(from start: Date, to end: Date, now: Date = .now) async throws -> (
         entries: [WhatsAppEntry], members: [WhatsAppMember]
     ) {
-        for chat in chatJIDs { _ = try await policy.grant(for: .whatsapp, label: chat, at: now) }
+        _ = try await policy.grants(for: .whatsapp, labels: chatJIDs, at: now)
         guard !chatJIDs.isEmpty else { return ([], []) }
         let snapshot = try Self.snapshot(container)
         let marks = Self.marks(chatJIDs.count)
@@ -269,8 +274,8 @@ public struct WhatsAppChatReader: Sendable {
     }
 
     private func ownJIDs() -> [String] {
-        let file = container.appending(path: "Library/Preferences/group.net.whatsapp.WhatsApp.shared.plist")
-        guard let data = try? Data(contentsOf: file),
+        let files = Self.apps.map { container.appending(path: "Library/Preferences/\($0).plist") }
+        guard let data = files.lazy.compactMap({ try? Data(contentsOf: $0) }).first,
             let settings = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
         else { return [] }
         return ["OwnJabberID", "LastOwnJabberID", "lid"].compactMap { settings[$0] as? String }

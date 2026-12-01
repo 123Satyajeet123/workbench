@@ -26,6 +26,12 @@ enum EgressScan {
     static let webTransportFile = "WebTransport.swift"
     static let webGuards = ["grant.kind == .web", "grant.expiresAt > Date()"]
 
+    static let mailTransportFile = "Packages/BaseKit/Sources/MailReader/IMAPTransport.swift"
+    static let mailGuard = "try MailGate.check(policy)"
+    static let gitlabTransportFile = "Packages/BaseKit/Sources/GitLabReader/GitLabTransport.swift"
+    static let gitlabGuard = "try GitLabGate.check(policy)"
+    static let transports = [mailTransportFile: mailGuard, gitlabTransportFile: gitlabGuard]
+
     static let telegramFile = "Packages/BaseKit/Sources/TelegramReader/TDLibTelegram.swift"
     static let telegramGuard = "try TelegramGate.check(policy)"
     static let telegramImport = #"(?m)^\s*(@preconcurrency\s+)?import\s+TDLib"#
@@ -108,7 +114,9 @@ struct NoEgressTests {
             let walker = try #require(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil))
             for case let file as URL in walker where file.pathExtension == "swift" {
                 seen.insert(file.lastPathComponent)
-                guard !file.path.contains(EgressScan.webFolder) else { continue }
+                guard !file.path.contains(EgressScan.webFolder),
+                    !EgressScan.transports.keys.contains(where: { file.path.hasSuffix($0) })
+                else { continue }
                 let text = try String(contentsOf: file, encoding: .utf8)
                 findings += EgressScan.networkSymbolHits(in: text).map { "\(file.lastPathComponent): \($0)" }
             }
@@ -131,6 +139,31 @@ struct NoEgressTests {
             }
         }
         #expect(opening == [EgressScan.webTransportFile])
+    }
+
+    @Test func onlyTheMailAndGitLabTransportsConnectAndOnlyWithTheirSwitchOn() throws {
+        var opening: [String] = []
+        for package in ["WorkbenchCore", "BaseKit", "WorkbenchUI"] {
+            let sources = Self.repo.appending(path: "Packages/\(package)/Sources")
+            let walker = try #require(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil))
+            for case let file as URL in walker where file.pathExtension == "swift" {
+                guard !file.path.contains(EgressScan.webFolder) else { continue }
+                let text = try String(contentsOf: file, encoding: .utf8)
+                if !EgressScan.networkSymbolHits(in: text).isEmpty {
+                    opening.append(file.path.replacingOccurrences(of: Self.repo.path + "/", with: ""))
+                }
+            }
+        }
+        #expect(Set(opening) == Set(EgressScan.transports.keys))
+        for (file, guardText) in EgressScan.transports {
+            let transport = try String(contentsOf: Self.repo.appending(path: file), encoding: .utf8)
+            #expect(
+                transport.components(separatedBy: guardText).count == 2, "\(file) connects without \(guardText)")
+        }
+        let mail = try String(contentsOf: Self.repo.appending(path: EgressScan.mailTransportFile), encoding: .utf8)
+        #expect(mail.range(of: #"NWConnection\(host"#, options: .regularExpression) != nil)
+        let gitlab = try String(contentsOf: Self.repo.appending(path: EgressScan.gitlabTransportFile), encoding: .utf8)
+        #expect(gitlab.contains(#"url.scheme == "https""#), "GitLab is read over HTTPS only")
     }
 
     @Test func onlyTheTelegramReaderTalksToTelegramAndOnlyWithTelegramSwitchedOn() throws {

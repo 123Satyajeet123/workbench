@@ -27,7 +27,7 @@ private let screen = EvidenceSet(lines: [
 ])
 
 private func entry(_ person: String, _ kind: String = "done", cite: Int, quote: String, text: String = "t") -> String {
-    #"{"person":"\#(person)","project":"Login","kind":"\#(kind)","text":"\#(text)","eta":"","asks":"fyi","stance":"said","cite":\#(cite),"quote":"\#(quote)"}"#
+    #"{"person":"\#(person)","project":"Login","kind":"\#(kind)","text":"\#(text)","eta":"","at":"","asks":"fyi","stance":"said","cite":\#(cite),"quote":"\#(quote)"}"#
 }
 
 private func block(_ first: Int, _ last: Int, task: String = "Work", quote: String) -> String {
@@ -54,7 +54,7 @@ private func read(
             Evidence(id: 3, start: t0, line: "Asha: login API done", quotable: ["login API done"]),
         ]
         let reply = #"""
-            {"items":[{"kind":"commitment","text":"Send the deck","person":"Asha","project":"Deck","eta":"","asks":"fyi","stance":"said","cite":1,"quote":"send the deck"},{"kind":"done","text":"Login API","person":"Asha","project":"Login","eta":"","asks":"fyi","stance":"said","cite":3,"quote":"login API done"}],"closes":[]}
+            {"items":[{"kind":"commitment","text":"Send the deck","person":"Asha","project":"Deck","eta":"","at":"","asks":"fyi","stance":"said","cite":1,"quote":"send the deck"},{"kind":"done","text":"Login API","person":"Asha","project":"Login","eta":"","at":"","asks":"fyi","stance":"said","cite":3,"quote":"login API done"}],"closes":[]}
             """#
         let store = try makeStore()
         let model = ScriptedModel(reply)

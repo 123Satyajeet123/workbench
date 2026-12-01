@@ -191,7 +191,14 @@ struct CaptureSource: Identifiable {
             reason: "Which files change in your folders. Not their contents."),
         CaptureSource(
             source: .mail, name: "Mail", symbol: "envelope",
-            reason: "Gmail threads you open in the label you named in a deal helper. No other mail."),
+            reason:
+                "The mailboxes a mail machine reads over IMAP, and Gmail threads you open in a deal helper's label. Mail stays unread."
+        ),
+        CaptureSource(
+            source: .gitlab, name: "GitLab", symbol: "chevron.left.forwardslash.chevron.right",
+            reason:
+                "Your GitLab to-dos from the servers you connect in a folder's Logins: assigned, mentioned, review requested, failed pipelines. Read-only."
+        ),
         CaptureSource(
             source: .calendar, name: "Calendar", symbol: "calendar",
             reason: "Today's meetings: title, time and who is in them. Never written to the calendar."),

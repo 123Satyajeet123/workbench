@@ -10,7 +10,7 @@ import WorkbenchCore
         Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: Date(timeIntervalSince1970: 1_790_000_000))!
     }()
     private let reply = #"""
-        {"items":[{"person":"Asha","project":"Login","kind":"done","text":"Login API","eta":"","asks":"fyi","stance":"said","cite":11,"quote":"login API done"}],"closes":[]}
+        {"items":[{"person":"Asha","project":"Login","kind":"done","text":"Login API","eta":"","at":"","asks":"fyi","stance":"said","cite":11,"quote":"login API done"}],"closes":[]}
         """#
 
     private func kabir(teammates: [String], folder: URL) async throws -> (TeamCatalogModel, HelperModel, Store) {

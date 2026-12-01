@@ -11,10 +11,17 @@ public enum ReadError: Error, Equatable {
 
 extension CapturePolicyProvider {
     public func grant(for kind: SourceKind, label: String? = nil, at now: Date) async throws -> CaptureGrant {
-        switch try await currentPolicy().authorize(CaptureRequest(kind: kind, label: label), at: now) {
-        case .allow(let grant): grant
-        case .deny(let reason): throw ReadError.denied(reason)
-        case .confirm: throw ReadError.denied(.privateMode)
+        try await grants(for: kind, labels: [label], at: now)[0]
+    }
+
+    public func grants(for kind: SourceKind, labels: [String?], at now: Date) async throws -> [CaptureGrant] {
+        let policy = try await currentPolicy()
+        return try labels.map { label in
+            switch policy.authorize(CaptureRequest(kind: kind, label: label), at: now) {
+            case .allow(let grant): grant
+            case .deny(let reason): throw ReadError.denied(reason)
+            case .confirm: throw ReadError.denied(.privateMode)
+            }
         }
     }
 }

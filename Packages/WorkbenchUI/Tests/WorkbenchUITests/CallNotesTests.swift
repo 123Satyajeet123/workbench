@@ -20,7 +20,9 @@ private nonisolated final class FakeListener: CallListener {
     }
 
     func readiness() async -> ListenerReadiness { ready }
-    func install() async throws {}
+    func install(progress: @escaping @Sendable (Double) -> Void) async throws {
+        for step in [0.25, 0.5, 1] { progress(step) }
+    }
 
     func segments(_ audio: URL) async throws -> [TimedText] {
         heard.withLock { $0.append(audio.lastPathComponent) }
@@ -207,6 +209,24 @@ private let summaryReply = #"""
         #expect(told == 1)
     }
 
+    @Test func choosingWhisperOffersItsDownloadAndIsRemembered() async throws {
+        let store = try scratchStore()
+        let defaults = try #require(UserDefaults(suiteName: "engine-\(UUID().uuidString)"))
+        #expect(CallEngine.current(in: defaults) == .apple)
+        let notes = CallNotes(store: store, listener: FakeListener(), founder: { "" })
+        await notes.start()
+        #expect(notes.speech == .ready && notes.engine == .apple)
+
+        await notes.use(.whisper, defaults: defaults)
+        #expect(notes.engine == .whisper && CallEngine.current(in: defaults) == .whisper)
+        #expect(notes.speech == .needsDownload, "no model is on disk in a scratch store")
+        #expect(CallEngine.whisper.downloadNote.contains("Hindi"))
+        #expect(CallEngine.whisper.downloading(nil) == "Starting the Whisper download…")
+        #expect(CallEngine.whisper.downloading(0.424) == "Downloading Whisper · 42% of 630 MB")
+        #expect(CallEngine.whisper.downloading(1).hasPrefix("Preparing Whisper"))
+        #expect(CallEngine.apple.downloading(0.5) == "Downloading the English speech model…")
+    }
+
     @Test func withoutTheSpeechModelNothingIsTranscribedAndTheDownloadIsOffered() async throws {
         let store = try scratchStore()
         let recording = try call(in: store)
@@ -215,6 +235,8 @@ private let summaryReply = #"""
         await notes.start()
         #expect(notes.speech == .needsDownload)
         #expect(notes.notes[recording.id] == nil && listener.heard.withLock { $0.isEmpty })
+        await notes.download()
+        #expect(notes.downloadProgress == nil && notes.problem == nil, "progress clears once the download ends")
 
         let old = CallNotes(store: store, listener: nil, founder: { "" })
         await old.start()

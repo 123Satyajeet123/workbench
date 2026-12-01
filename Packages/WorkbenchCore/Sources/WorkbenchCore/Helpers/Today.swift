@@ -16,6 +16,16 @@ extension Item {
 
     public var dueDay: WorkDay? { WorkDay(self["eta"]) }
 
+    public var startsAt: Date? {
+        guard let match = self["at"].wholeMatch(of: #/(\d{1,2}):(\d{2})/#), let hour = Int(match.1),
+            let minute = Int(match.2), hour < 24, minute < 60
+        else { return nil }
+        let parts = (dueDay ?? day).description.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return nil }
+        return Calendar.current.date(
+            from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: hour, minute: minute))
+    }
+
     public func isListed(at now: Date) -> Bool { state != .rejected && !isHidden(at: now) }
 
     public func isOpen(in lifecycle: HelperSpec.Lifecycle?, at now: Date) -> Bool {

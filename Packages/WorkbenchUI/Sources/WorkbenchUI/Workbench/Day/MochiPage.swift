@@ -4,6 +4,7 @@ import WorkbenchCore
 struct MochiPage: View {
     @Environment(TodayModel.self) private var today
     @Environment(IdentityModel.self) private var identity
+    @AppStorage(FolderKey.shown) private var shown = ""
 
     var body: some View {
         Page(
@@ -14,7 +15,8 @@ struct MochiPage: View {
             TimeToday()
             BriefCard()
             QuestionCard()
-            TodayBody(model: today, brief: nil)
+            FolderPicker(shown: $shown)
+            TodayBody(model: today, brief: nil, shown: shown)
         }
         .onAppear(perform: today.refresh)
         .task { await today.refreshMeetings() }

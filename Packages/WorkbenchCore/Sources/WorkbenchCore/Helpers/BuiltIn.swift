@@ -31,6 +31,11 @@ extension HelperSpec {
                     "The date it is due, as YYYY-MM-DD, worked out from the work day and the person's words (\"kal tak\" is the next day, \"Fri\" the coming Friday); empty when no time was said, never guessed."
             ),
             Field(
+                "at", .text(required: false),
+                meaning:
+                    "The time of day it happens or is due, as HH:mm on a 24-hour clock, when a message names one. A time from 1 to 7 with no am or pm is in the afternoon: \"1:30\" is 13:30. Empty when no time was said, never guessed."
+            ),
+            Field(
                 "stance", .choice(["said", "reported"]),
                 meaning: "said: written by the person it is about. reported: written by someone else."),
             Field(
@@ -49,6 +54,24 @@ extension HelperSpec {
         lifecycle: Lifecycle(
             field: "kind", open: ["plan", "blocker", "commitment", "question", "decision"],
             outcomes: ["kept", "answered", "resolved", "reversed", "dropped"]))
+
+    public static let teamMail: HelperSpec = {
+        var spec = team
+        spec.task = "team.mail"
+        spec.source = .imapMail
+        spec.nudge = nil
+        spec.brief = """
+            You keep the facts of work from the email of the person marked (You), who reads them. Give one item for \
+            each fact an email states, with the person it is about and the project it belongs to. Use only what an \
+            email says. Newsletters, receipts, notices, greetings, thanks and mail that neither asks nor reports \
+            anything give no item. One email can give several items. An email can be about another person: when \
+            someone writes "Rahul will send the contract today", that is a plan of Rahul. Say what each fact means \
+            for the person marked (You). Write each fact in plain English even when the email is in Hindi or \
+            Hinglish. A person's plans, done work and blockers make the ledger; a project's commitments, decisions, \
+            questions and status make its record. One fact has one item.
+            """
+        return spec
+    }()
 
     public static let teamTelegram: HelperSpec = {
         var spec = team

@@ -49,11 +49,11 @@ import WorkbenchCore
         #expect(day.model.team[0].facts.compactMap(\.id) == [1, 2, 7])
     }
 
-    @Test func relaysTelegramFactsSitBesidePipsAndDoneClosesThem() async throws {
-        let day = try await setup()
+    @discardableResult
+    private func addRelay(to day: Setup) async throws -> Machine {
         let relay = try day.store.createMachine(from: .teamTelegram, name: "Relay")
         let reply =
-            #"{"items":[{"kind":"blocker","text":"Waiting on the API keys","person":"Neel","project":"Payments","eta":"","asks":"you","stance":"said","cite":1,"quote":"need the API keys"}],"closes":[]}"#
+            #"{"items":[{"kind":"blocker","text":"Waiting on the API keys","person":"Neel","project":"Payments","eta":"","at":"","asks":"you","stance":"said","cite":1,"quote":"need the API keys"}],"closes":[]}"#
         let evidence = EvidenceSet(
             lines: [Evidence(id: 1, start: noon, line: "Neel: need the API keys", quotable: ["need the API keys"])],
             context: ["members": ["Neel"]])
@@ -66,12 +66,55 @@ import WorkbenchCore
             grant: try await day.store.grant(for: .telegram, label: "group", at: noon))
         day.crew.reload()
         day.model.refresh()
+        return relay
+    }
+
+    @Test func relaysTelegramFactsSitBesidePipsAndDoneClosesThem() async throws {
+        let day = try await setup()
+        let relay = try await addRelay(to: day)
 
         let neel = try #require(day.model.people.first { $0.name == "Neel" })
         #expect(day.model.people.contains { $0.name == "Asha" })
         #expect(day.model.needs.contains { $0.id == neel.open.first?.id })
         day.model.perform(.done, on: neel.open, text: "Done")
         #expect(try day.store.queries.items(of: relay.task, on: day.today).first?.closed?.outcome == "resolved")
+    }
+
+    @Test func eachFolderShowsOnlyItsOwnMachinesWhileAllKeepsEverything() async throws {
+        let day = try await setup()
+        let relay = try await addRelay(to: day)
+        #expect(day.model.scopes.isEmpty, "without folders there is one list")
+        let hizen = try #require(day.crew.createFolder(named: "Hizen"))
+        let navabrava = try #require(day.crew.createFolder(named: "Navabrava"))
+        day.crew.move(day.pip, to: hizen)
+        day.crew.move(try #require(day.crew.helper(id: relay.id)), to: navabrava)
+        day.model.refresh()
+
+        #expect(day.model.scopes.map(\.name) == ["Hizen", "Navabrava"])
+        let first = try #require(day.model.scope(hizen.id))
+        let second = try #require(day.model.scope(navabrava.id))
+        #expect(first.people.map(\.name) == ["Asha", "Meera", "Raj"] && second.people.map(\.name) == ["Neel"])
+        #expect(
+            second.projectGroups.map(\.name) == ["Payments"] && first.projectGroups.contains { $0.name == "Payments" })
+        #expect(first.team.map(\.subject) == ["Asha", "Meera", "Raj"] && second.team.isEmpty)
+        #expect(second.needs.map(\.reason) == [.asks])
+        #expect(first.needs.first?.reason == .act, "the checker's findings follow Pip into its folder")
+        #expect(Set(day.model.people.map(\.name)) == ["Asha", "Meera", "Neel", "Raj"])
+        #expect(Set(first.needs.map(\.id) + second.needs.map(\.id)) == Set(day.model.needs.map(\.id)))
+    }
+
+    @Test func machinesOutsideAnyFolderAreListedLast() async throws {
+        let day = try await setup()
+        let relay = try await addRelay(to: day)
+        let navabrava = try #require(day.crew.createFolder(named: "Navabrava"))
+        day.crew.move(try #require(day.crew.helper(id: relay.id)), to: navabrava)
+        day.model.refresh()
+        #expect(day.model.scopes.map(\.name) == ["Navabrava", "Not in a folder"])
+        #expect(day.model.scope(FolderKey.unsorted)?.people.map(\.name) == ["Asha", "Meera", "Raj"])
+        day.crew.setPaused(navabrava, true)
+        day.model.refresh()
+        #expect(
+            day.model.scope(navabrava.id)?.isPaused == true && day.model.scope(FolderKey.unsorted)?.isPaused == false)
     }
 
     @Test func aDayWithNothingShowsNothingAndSaysSo() async throws {

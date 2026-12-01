@@ -38,7 +38,7 @@ import WorkbenchCore
             makeModel: { _ in
                 RecordedModel(
                     ScriptedModel(
-                        #"{"items":[{"person":"Asha","project":"Login","kind":"done","text":"Login API","eta":"","asks":"fyi","stance":"said","cite":11,"quote":"login API done"}],"closes":[]}"#
+                        #"{"items":[{"person":"Asha","project":"Login","kind":"done","text":"Login API","eta":"","at":"","asks":"fyi","stance":"said","cite":11,"quote":"login API done"}],"closes":[]}"#
                     ), store: kabirStore)
             }, notifier: FakeNotifier())
         await pip.read()

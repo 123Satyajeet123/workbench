@@ -7,6 +7,7 @@ public struct HelperSpec: Codable, Sendable, Equatable {
         case screenSessions = "screen_sessions"
         case pageText = "page_text"
         case mail = "mail_threads"
+        case imapMail = "imap_mail"
 
         public var kind: SourceKind {
             switch self {
@@ -14,7 +15,7 @@ public struct HelperSpec: Codable, Sendable, Equatable {
             case .telegramChat: .telegram
             case .screenSessions: .screen
             case .pageText: .screenText
-            case .mail: .mail
+            case .mail, .imapMail: .mail
             }
         }
 
@@ -24,6 +25,7 @@ public struct HelperSpec: Codable, Sendable, Equatable {
             case .screenSessions: "windows"
             case .pageText: "pages"
             case .mail: "messages"
+            case .imapMail: "emails"
             }
         }
 
@@ -49,6 +51,12 @@ public struct HelperSpec: Codable, Sendable, Equatable {
                 the mail threads the investor opened in their Deals label, in order. Each line is `[number] sender — \
                 subject: the text`. A line of an attached deck also names the file and the page: `sender — subject — \
                 file page 3: the text`. A thread shows one line for each message and each deck page.
+                """
+            case .imapMail:
+                """
+                one work day of email from the person's own mailboxes, in order. Each line is `[number] HH:mm sender \
+                — subject: the text`. Earlier mail quoted in a reply and signatures are already left out. People write \
+                in English, Hindi and Hinglish.
                 """
             case .pageText:
                 """

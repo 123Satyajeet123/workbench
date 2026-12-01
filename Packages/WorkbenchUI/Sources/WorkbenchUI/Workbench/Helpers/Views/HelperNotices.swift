@@ -19,10 +19,17 @@ struct PausedNote: View {
 
     var body: some View {
         HStack(spacing: Space.s) {
-            Label("\(model.name) is paused. It reads and nudges nothing.", systemImage: "pause.circle")
-            Button("Resume") { crew.setPaused(model, false) }
+            Label(text, systemImage: "pause.circle")
+            Button(folder.map { "Resume \($0.name)" } ?? "Resume") { crew.togglePause(model) }
         }
         .foregroundStyle(Tone.attention.color)
+    }
+
+    private var folder: Folder? { model.isPausedByFolder ? crew.folder(of: model) : nil }
+
+    private var text: String {
+        guard let folder else { return "\(model.name) is paused. It reads and nudges nothing." }
+        return "\(folder.name) is paused, so \(model.name) reads and nudges nothing."
     }
 }
 

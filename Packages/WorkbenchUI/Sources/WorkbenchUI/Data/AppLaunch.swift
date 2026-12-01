@@ -31,6 +31,7 @@ struct AppSession {
     let planUsage: PlanUsage
     let calls: CallNotes
     let callWatcher: CallWatcher
+    let gitlab: GitLabModel
     let playback = CallPlayback()
     let navigation = Navigation()
 }
@@ -63,13 +64,14 @@ enum AppLaunch {
             crew.onItemsChanged { deals.refresh() }
             let web = WebResearchSettings(store: store)
             let capture = CaptureSettings(service: service)
+            let engine = CallEngine.current(in: .standard)
             let calls = CallNotes(
-                store: store, listener: CallNotes.appleListener(), founder: { identity.identity.name },
+                store: store, listener: engine.listener(in: store.directory), founder: { identity.identity.name },
                 defaultPlace: storeFolder == defaultStoreFolder ? CallNotes.documentsPlace : nil,
                 meetings: { interval in
                     try? await MeetingReader(calendar: EventKitCalendar(), policy: store)
                         .meetings(during: interval, at: .now)
-                })
+                }, engine: engine)
             capture.onCallSaved = { Task { await calls.processPending() } }
             let callWatcher = CallWatcher(
                 store: store, controls: capture,
@@ -80,6 +82,8 @@ enum AppLaunch {
             service.onListening = { callWatcher.update(listening: $0, playing: service.playingApps, at: .now) }
             let today = TodayModel(store: store, crew: crew, calendar: EventKitCalendar(), deals: { deals.deals })
             calls.onFollowUps = { today.refresh() }
+            let gitlab = GitLabModel(store: store, capture: service, crew: crew)
+            gitlab.onChange = { today.refresh() }
             let session = AppSession(
                 store: store, capture: capture, onboarding: onboarding, identity: identity,
                 team: onboarding.teamModel, models: ModelSettings(store: store),
@@ -90,8 +94,9 @@ enum AppLaunch {
                 deals: deals, memory: MemoryModel(store: store, crew: crew, deals: deals),
                 web: web, claims: ClaimsModel(store: store, me: { catalog.me }, web: web),
                 runs: RunsModel(store: store), planUsage: PlanUsage(store: store), calls: calls,
-                callWatcher: callWatcher)
+                callWatcher: callWatcher, gitlab: gitlab)
             service.start()
+            gitlab.start()
             Task { await calls.start() }
             session.reminders.start()
             return .ready(session)

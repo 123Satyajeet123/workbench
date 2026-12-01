@@ -20,6 +20,9 @@ let package = Package(
                 .product(name: "LocalSources", package: "BaseKit"),
                 .product(name: "WebResearch", package: "BaseKit"),
                 .product(name: "TelegramReader", package: "BaseKit"),
+                .product(name: "MailReader", package: "BaseKit"),
+                .product(name: "WhisperListener", package: "BaseKit"),
+                .product(name: "GitLabReader", package: "BaseKit"),
             ],
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),
@@ -28,6 +31,8 @@ let package = Package(
             dependencies: [
                 "WorkbenchUI", .product(name: "AgentCLI", package: "BaseKit"),
                 .product(name: "TelegramReader", package: "BaseKit"),
+                .product(name: "MailReader", package: "BaseKit"),
+                .product(name: "GitLabReader", package: "BaseKit"),
             ],
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),

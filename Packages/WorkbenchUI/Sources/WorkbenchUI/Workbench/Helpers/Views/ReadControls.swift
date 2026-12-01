@@ -3,12 +3,15 @@ import WorkbenchCore
 
 struct ReadBar: View {
     let model: HelperModel
+    @Environment(CaptureSettings.self) private var capture
 
     var body: some View {
         HStack(spacing: Space.m) {
             Button("Read now") { Task { await model.read() } }
                 .buttonStyle(.primary)
-                .disabled(model.phase == .reading || hasNothingToRead || model.isPaused)
+                .disabled(
+                    model.phase == .reading || hasNothingToRead || model.isPaused
+                        || capture.switchedOff(model.spec.source.kind) != nil)
             ReadPhaseLabel(phase: model.phase, items: model.spec.itemsNoun, droppedBecause: "not backed by the source")
             Spacer()
             ViewPicker(model: model)
@@ -20,6 +23,35 @@ struct ReadBar: View {
         if let pages = model.source as? PageSource { return pages.pageReading.pages.isEmpty }
         if let mail = model.source as? MailSource { return mail.mailReading.parts.isEmpty }
         return false
+    }
+}
+
+struct SwitchedOffNote: View {
+    let model: HelperModel
+    @Environment(CaptureSettings.self) private var capture
+
+    var body: some View {
+        if let source = capture.switchedOff(model.spec.source.kind) {
+            HStack(spacing: Space.m) {
+                Label(
+                    "\(source.name) is switched off in Settings › Sources, so \(model.name) reads nothing.",
+                    systemImage: "pause.circle")
+                Spacer(minLength: Space.s)
+                Button("Turn on \(source.name)") {
+                    capture.set(source.source, on: true)
+                    Task { await model.read() }
+                }
+                .buttonStyle(.primary)
+            }
+            .foregroundStyle(Tone.attention.color)
+        }
+    }
+}
+
+extension CaptureSettings {
+    func switchedOff(_ kind: SourceKind) -> CaptureSource? {
+        guard ![.screen, .screenText].contains(kind), !isOn(kind) else { return nil }
+        return CaptureSource.all.first { $0.source == kind }
     }
 }
 
@@ -44,6 +76,18 @@ struct ReadNote: View {
                     Button("Stop reading Telegram") { model.attempt("stop reading Telegram", source.stopReading) }
                 }
             }
+            if let source = model.source as? IMAPSource {
+                HStack {
+                    Button("Change mailboxes") {
+                        Task {
+                            do { try await source.change() } catch {
+                                model.problems.report("list the mailboxes", error)
+                            }
+                        }
+                    }
+                    Button("Sign out of mail") { model.attempt("sign out of mail", source.signOut) }
+                }
+            }
             if let source = model.source as? PageSource {
                 HStack {
                     if !capture.isOn(.screenText) {
@@ -59,6 +103,10 @@ struct ReadNote: View {
         if let screen = model.source as? ScreenSource { return screenNote(screen) }
         if let pages = model.source as? PageSource { return pageNote(pages) }
         if let mail = model.source as? MailSource { return mailNote(mail) }
+        if model.source is IMAPSource {
+            return
+                "Reading fetches this day's mail from the chosen mailboxes, leaves out newsletters and automatic mail, and sends the rest to \(models.choice.title). Mail stays unread on the server."
+        }
         if let telegram = model.source as? TelegramSource, !telegram.chats.isEmpty {
             let names = telegram.chats.map(\.title).formatted(.list(type: .and))
             return

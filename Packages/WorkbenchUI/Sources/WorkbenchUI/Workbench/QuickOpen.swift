@@ -96,7 +96,12 @@ struct QuickOpenPanel: View {
         .background(.pageFill, in: .rect(cornerRadius: Radius.card))
         .overlay(RoundedRectangle(cornerRadius: Radius.card).stroke(.dividerLine))
         .shadow(color: .black.opacity(0.35), radius: 40, y: 16)
-        .onAppear { isFocused = true }
+        .defaultFocus($isFocused, true)
+        .task {
+            isFocused = true
+            try? await Task.sleep(for: .milliseconds(250))
+            isFocused = true
+        }
     }
 
     private func move(_ step: Int, in shown: [QuickOpen.Entry]) -> KeyPress.Result {

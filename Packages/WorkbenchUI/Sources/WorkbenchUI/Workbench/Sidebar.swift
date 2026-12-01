@@ -65,6 +65,11 @@ struct Sidebar: View {
     @Environment(ModelSettings.self) private var models
     @State private var editing: MachineEdit?
     @State private var deleting: HelperModel?
+    @State private var addingTo: Folder?
+    @State private var naming: FolderNaming?
+    @State private var folderName = ""
+    @State private var deletingFolder: Folder?
+    @State private var logins: LoginsRequest?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -86,7 +91,28 @@ struct Sidebar: View {
         .background(.sidebarFill)
         .overlay(alignment: .top) { topRow }
         .sheet(item: $editing) { edit in
-            MachineSheet(edit: edit) { id in if let id { selection = .machine(id) } }
+            MachineSheet(edit: edit, folder: addingTo) { id in
+                if let id { selection = .machine(id) }
+                addingTo = nil
+            }
+        }
+        .sheet(item: $logins) { FolderLoginsSheet(id: $0.folder.id, showsGitLab: $0.showsGitLab) }
+        .alert(
+            naming?.title ?? "", isPresented: Binding(get: { naming != nil }, set: { if !$0 { naming = nil } }),
+            presenting: naming
+        ) { naming in
+            TextField("Folder name", text: $folderName)
+            Button("Cancel", role: .cancel) {}
+            Button(naming.action) { name(naming) }
+        }
+        .confirmationDialog(
+            "Delete \(deletingFolder?.name ?? "")?",
+            isPresented: Binding(get: { deletingFolder != nil }, set: { if !$0 { deletingFolder = nil } }),
+            presenting: deletingFolder
+        ) { folder in
+            Button("Delete folder", role: .destructive) { crew.delete(folder) }
+        } message: { _ in
+            Text("Its machines and their facts stay. They move out of the folder.")
         }
         .confirmationDialog(
             "Delete \(deleting?.name ?? "")?",
@@ -134,9 +160,16 @@ struct Sidebar: View {
             Text(title).textStyle(.callout, weight: .medium).foregroundStyle(.sidebarLabel)
             Spacer()
             if addsMachine {
-                Button("Add a machine", systemImage: "plus") { editing = .new }
-                    .labelStyle(.iconOnly).buttonStyle(.ghost).foregroundStyle(.sidebarIcon)
-                    .help("Add a machine")
+                Menu {
+                    Button("Add a machine…") { add(to: nil) }
+                    Button("New folder…") { startNaming(.new(moving: nil)) }
+                } label: {
+                    Image(systemName: "plus")
+                }
+                .menuStyle(.button).menuIndicator(.hidden).buttonStyle(.ghost).foregroundStyle(.sidebarIcon)
+                .fixedSize()
+                .help("Add a machine or a folder")
+                .accessibilityLabel("Add")
             }
         }
         .padding(.leading, Space.s)
@@ -164,25 +197,47 @@ struct Sidebar: View {
             }
             .contextMenu { newTab(page) }
         case .machines:
-            ForEach(crew.crew, id: \.machine.id) { helper in
-                let page = SidebarSelection.machine(helper.machine.id)
-                row(page, title: helper.name, role: MachineTemplate.of(helper.machine)?.role) {
-                    SidebarRow(
-                        title: helper.name, icon: .face(.of(helper.machine), helper.mood),
-                        detail: helper.isPaused ? "Paused" : nil, isSelected: selection == page, isRail: isRail,
-                        dimsIcon: helper.isPaused)
+            if crew.folders.isEmpty {
+                machineRows(crew.crew)
+            } else {
+                ForEach(crew.folders) { folder in
+                    SidebarFolderRow(folder: folder, isRail: isRail).contextMenu { menu(for: folder) }
+                    machineRows(crew.machines(in: folder), indented: true)
                 }
-                .contextMenu { menu(for: helper) }
+                let loose = crew.machines(in: nil)
+                if !loose.isEmpty {
+                    if isRail {
+                        Divider().padding(.horizontal, Space.xs).padding(.vertical, Space.s)
+                    } else {
+                        Text("Not in a folder").textStyle(.callout).foregroundStyle(.sidebarLabel)
+                            .padding(.horizontal, Space.s).padding(.top, Space.s).frame(minHeight: 30)
+                    }
+                    machineRows(loose)
+                }
             }
             if isRail {
                 Button {
-                    editing = .new
+                    add(to: nil)
                 } label: {
                     SidebarRow(title: "Add a machine", icon: .symbol("plus"), isSelected: false, isRail: true)
                 }
                 .buttonStyle(SidebarRowStyle(isSelected: false))
                 .railName("Add a machine", isRail: true)
             }
+        }
+    }
+
+    private func machineRows(_ helpers: [HelperModel], indented: Bool = false) -> some View {
+        ForEach(helpers, id: \.machine.id) { helper in
+            let page = SidebarSelection.machine(helper.machine.id)
+            row(page, title: helper.name, role: MachineTemplate.of(helper.machine)?.role) {
+                SidebarRow(
+                    title: helper.name, icon: .face(.of(helper.machine), helper.mood),
+                    detail: helper.isPaused ? "Paused" : nil, isSelected: selection == page, isRail: isRail,
+                    dimsIcon: helper.isPaused)
+            }
+            .padding(.leading, indented && !isRail ? Space.m : 0)
+            .contextMenu { menu(for: helper) }
         }
     }
 
@@ -221,9 +276,53 @@ struct Sidebar: View {
         Divider()
         Button("Rename…") { editing = .rename(helper) }
         Button("Edit brief…") { editing = .brief(helper) }
-        Button(helper.isPaused ? "Resume" : "Pause") { crew.setPaused(helper, !helper.isPaused) }
+        Button(pauseTitle(of: helper)) { crew.togglePause(helper) }
+        Menu("Move to folder") {
+            let current = crew.folder(of: helper)
+            ForEach(crew.folders) { folder in
+                Button(folder.name) { crew.move(helper, to: folder) }.disabled(folder.id == current?.id)
+            }
+            Divider()
+            Button("New folder…") { startNaming(.new(moving: helper)) }
+        }
         Divider()
         Button("Delete…", role: .destructive) { deleting = helper }
+    }
+
+    private func pauseTitle(of helper: HelperModel) -> String {
+        if helper.isPausedByFolder, let folder = crew.folder(of: helper) { return "Resume \(folder.name)" }
+        return helper.isPaused ? "Resume" : "Pause"
+    }
+
+    @ViewBuilder private func menu(for folder: Folder) -> some View {
+        Button("Add a machine to \(folder.name)…") { add(to: folder) }
+        Button("Rename…") { startNaming(.rename(folder)) }
+        Button("Logins…") { logins = LoginsRequest(folder: folder) }
+        Button(folder.gitlabHost == nil ? "Connect GitLab…" : "GitLab…") {
+            logins = LoginsRequest(folder: folder, showsGitLab: true)
+        }
+        Button(folder.isPaused ? "Resume" : "Pause") { crew.setPaused(folder, !folder.isPaused) }
+        Divider()
+        Button("Delete folder…", role: .destructive) { deletingFolder = folder }
+    }
+
+    private func add(to folder: Folder?) {
+        addingTo = folder
+        editing = .new
+    }
+
+    private func startNaming(_ naming: FolderNaming) {
+        folderName = naming.name
+        self.naming = naming
+    }
+
+    private func name(_ naming: FolderNaming) {
+        switch naming {
+        case .new(let helper):
+            if let folder = crew.createFolder(named: folderName), let helper { crew.move(helper, to: folder) }
+        case .rename(let folder):
+            crew.rename(folder, to: folderName)
+        }
     }
 
     private var planWindow: PlanLimits.Window? {
@@ -438,12 +537,17 @@ enum MachineEdit: Identifiable {
 }
 
 private struct MachineSheet: View {
+    static let newFolder = "new-folder"
+
     let edit: MachineEdit
+    var folder: Folder?
     let done: (Int64?) -> Void
     @Environment(Crew.self) private var crew
     @Environment(\.dismiss) private var dismiss
     @State private var template = MachineTemplate.team
     @State private var text = ""
+    @State private var folderID = MachineSheet.newFolder
+    @State private var folderName = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.l) {
@@ -457,6 +561,15 @@ private struct MachineSheet: View {
                 Text(template.detail).foregroundStyle(.supporting)
                 if lacksFollowable { Text(Crew.nothingToFollow).foregroundStyle(Tone.bad.color) }
                 TextField("Name", text: $text, prompt: Text(template.name)).textFieldStyle(.roundedBorder)
+                Picker("Folder", selection: $folderID) {
+                    ForEach(crew.folders) { Text($0.name).tag($0.id) }
+                    if !crew.folders.isEmpty { Divider() }
+                    Text("New folder…").tag(Self.newFolder)
+                }
+                if folderID == Self.newFolder {
+                    TextField("Folder name", text: $folderName, prompt: Text("Folder name, such as Hizen"))
+                        .textFieldStyle(.roundedBorder)
+                }
             case .rename:
                 TextField("Name", text: $text).textFieldStyle(.roundedBorder)
                 Text("A new name keeps its items, marks and trust.").foregroundStyle(.supporting)
@@ -480,12 +593,17 @@ private struct MachineSheet: View {
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button(action: save) { Text(saveTitle) }.buttonStyle(.primary).keyboardShortcut(
                     .defaultAction
-                ).disabled(lacksFollowable)
+                ).disabled(lacksFollowable || lacksFolder)
             }
         }
         .padding(Space.l)
         .frame(width: 480)
         .onAppear(perform: fill)
+    }
+
+    private var lacksFolder: Bool {
+        guard case .new = edit else { return false }
+        return folderID == Self.newFolder && folderName.cleaned == nil
     }
 
     private var lacksFollowable: Bool {
@@ -511,7 +629,9 @@ private struct MachineSheet: View {
 
     private func fill() {
         switch edit {
-        case .new: text = ""
+        case .new:
+            text = ""
+            folderID = folder?.id ?? crew.folders.first?.id ?? Self.newFolder
         case .rename(let helper): text = helper.name
         case .brief(let helper): text = helper.spec.brief
         }
@@ -519,7 +639,9 @@ private struct MachineSheet: View {
 
     private func save() {
         switch edit {
-        case .new: done(crew.create(from: template, name: text))
+        case .new:
+            let chosen = crew.folders.first { $0.id == folderID } ?? crew.createFolder(named: folderName)
+            done(chosen.flatMap { crew.create(from: template, name: text, in: $0) })
         case .rename(let helper):
             crew.rename(helper, to: text)
             done(nil)

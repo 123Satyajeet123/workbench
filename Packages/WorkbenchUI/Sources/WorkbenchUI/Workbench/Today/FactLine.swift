@@ -59,8 +59,11 @@ struct FactLine: View {
             people.append(person)
         }
         var parts = [people.formatted(.list(type: .and)), item["project"]].filter { !$0.isEmpty }
+        let time = item.startsAt.map { ", \($0.formatted(date: .omitted, time: .shortened))" } ?? ""
         if let due = item.dueDay {
-            parts.append("due \(due.start.formatted(.dateTime.weekday(.abbreviated).day().month()))")
+            parts.append("due \(due.start.formatted(.dateTime.weekday(.abbreviated).day().month()))\(time)")
+        } else if let start = item.startsAt {
+            parts.append("at \(start.formatted(date: .omitted, time: .shortened))")
         }
         if !item["reason"].isEmpty { parts.append(item["reason"]) }
         return parts.joined(separator: " · ")

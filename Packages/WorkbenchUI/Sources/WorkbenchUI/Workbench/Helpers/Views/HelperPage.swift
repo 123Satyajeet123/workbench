@@ -26,6 +26,9 @@ extension HelperModel {
             return source.chat.map { "Telegram · \($0.title)" } ?? "Telegram · \(source.chats.count) chats"
         }
         if let source = source as? PageSource, !source.sites.isEmpty { return source.sites.joined(separator: ", ") }
+        if let source = source as? IMAPSource, let account = source.account, source.isReady {
+            return "\(account.email) · " + source.mailboxes.map(\.title).joined(separator: ", ")
+        }
         if let source = source as? MailSource, source.isReady {
             return "Gmail · " + source.labels.joined(separator: ", ")
         }

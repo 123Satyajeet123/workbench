@@ -17,7 +17,7 @@ final class WhatsAppSource: MachineSource {
     @ObservationIgnored private let store: Store
     @ObservationIgnored private let capture: CaptureService
     @ObservationIgnored private let founder: () -> String
-    @ObservationIgnored private let container: URL
+    @ObservationIgnored let container: URL
     @ObservationIgnored private let othersReading: () -> Set<String>
     @ObservationIgnored private let chatsKey: StateKey<[WhatsAppChat]>
     @ObservationIgnored private let membersKey: StateKey<[WhatsAppMember]>

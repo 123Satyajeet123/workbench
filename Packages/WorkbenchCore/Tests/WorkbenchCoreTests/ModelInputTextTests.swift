@@ -14,7 +14,7 @@ struct ModelInputTextTests {
     }
 
     private let line =
-        "person=Asha project=Deck kind=blocker text=Waiting on legal eta= stance= asks= — \"legal has it\""
+        "person=Asha project=Deck kind=blocker text=Waiting on legal eta= at= stance= asks= — \"legal has it\""
 
     @Test func examplesAndTrainingItemsReadTheSameAsTheModelHasAlwaysSeenThem() {
         let marked = [item(1, .confirmed), item(2, .rejected)]

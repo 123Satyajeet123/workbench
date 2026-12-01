@@ -4,6 +4,7 @@ import WorkbenchCore
 struct TodayBody: View {
     let model: TodayModel
     let brief: MorningBrief?
+    var shown = ""
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -14,19 +15,43 @@ struct TodayBody: View {
                 Label("Mochi is summarizing…", systemImage: "sparkles").textStyle(.callout).foregroundStyle(.supporting)
             }
             if model.isEmpty { Text("Nothing for today yet.").foregroundStyle(.supporting) }
-            needsYou
-            meetings
-            fromCalls
-            projects
-            team
+            if model.scopes.isEmpty {
+                needsYou(model.all)
+                meetings
+                fromCalls
+                projects(model.all)
+                team(model.all)
+            } else if !shown.isEmpty, let scope = model.scope(shown) {
+                folder(scope)
+            } else {
+                meetings
+                fromCalls
+                ForEach(model.scopes) { scope in
+                    VStack(alignment: .leading, spacing: Space.l) {
+                        FolderHeading(scope: scope)
+                        folder(scope)
+                    }
+                    .padding(.top, Space.s)
+                }
+            }
             if let brief { YesterdayBrief(brief: brief) }
         }
         .animation(Motion.settle(reduceMotion: reduceMotion), value: model.revision)
     }
 
-    @ViewBuilder private var needsYou: some View {
-        if !model.needs.isEmpty {
-            let groups = model.needGroups
+    @ViewBuilder private func folder(_ scope: TodayScope) -> some View {
+        if scope.isEmpty {
+            Text("Nothing in \(scope.name) yet.").foregroundStyle(.supporting)
+        } else {
+            needsYou(scope)
+            projects(scope)
+            team(scope)
+        }
+    }
+
+    @ViewBuilder private func needsYou(_ scope: TodayScope) -> some View {
+        if !scope.needs.isEmpty {
+            let groups = scope.needGroups
             TodaySection("Needs you", count: groups.count) {
                 ForEach(groups, id: \.first?.id) { group in
                     FactLine(
@@ -53,19 +78,19 @@ struct TodayBody: View {
         }
     }
 
-    @ViewBuilder private var team: some View {
-        if !model.team.isEmpty || !model.unsummarized.isEmpty {
+    @ViewBuilder private func team(_ scope: TodayScope) -> some View {
+        if !scope.team.isEmpty || !scope.unsummarized.isEmpty {
             TodaySection("Team") {
-                ForEach(model.team) { SummaryLineRow(row: $0, model: model, showsOpenCount: false) }
-                ForEach(model.unsummarized) { PersonFacts(group: $0, model: model) }
+                ForEach(scope.team) { SummaryLineRow(row: $0, model: model, showsOpenCount: false) }
+                ForEach(scope.unsummarized) { PersonFacts(group: $0, model: model) }
             }
         }
     }
 
-    @ViewBuilder private var projects: some View {
-        if !model.projects.isEmpty {
+    @ViewBuilder private func projects(_ scope: TodayScope) -> some View {
+        if !scope.projects.isEmpty {
             TodaySection("Projects") {
-                ForEach(model.projects) { SummaryLineRow(row: $0, model: model, showsOpenCount: true) }
+                ForEach(scope.projects) { SummaryLineRow(row: $0, model: model, showsOpenCount: true) }
             }
         }
     }

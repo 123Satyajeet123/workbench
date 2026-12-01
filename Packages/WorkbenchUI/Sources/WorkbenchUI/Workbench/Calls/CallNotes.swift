@@ -12,7 +12,7 @@ enum ListenerReadiness: Equatable {
 
 protocol CallListener: Sendable {
     func readiness() async -> ListenerReadiness
-    func install() async throws
+    func install(progress: @escaping @Sendable (Double) -> Void) async throws
     func segments(_ audio: URL) async throws -> [TimedText]
 }
 
@@ -27,7 +27,9 @@ nonisolated struct AppleListener: CallListener {
         }
     }
 
-    func install() async throws { try await AppleTranscriber.english().install() }
+    func install(progress: @escaping @Sendable (Double) -> Void) async throws {
+        try await AppleTranscriber.english().install()
+    }
 
     func segments(_ audio: URL) async throws -> [TimedText] { try await AppleTranscriber.english().segments(audio) }
 }
@@ -52,7 +54,9 @@ final class CallNotes {
 
     @ObservationIgnored private let store: Store
     @ObservationIgnored private let makeModel: ModelMaker
-    @ObservationIgnored private let listener: (any CallListener)?
+    @ObservationIgnored private var listener: (any CallListener)?
+    private(set) var engine: CallEngine
+    private(set) var downloadProgress: Double?
     @ObservationIgnored private let founder: () -> String
     @ObservationIgnored private let meetings: MeetingLookup
     @ObservationIgnored let defaultPlace: URL?
@@ -63,8 +67,9 @@ final class CallNotes {
     init(
         store: Store, listener: (any CallListener)?, founder: @escaping () -> String,
         makeModel: ((ModelChoice) -> RecordedModel)? = nil, defaultPlace: URL? = nil,
-        meetings: @escaping MeetingLookup = { _ in nil }
+        meetings: @escaping MeetingLookup = { _ in nil }, engine: CallEngine = .apple
     ) {
+        self.engine = engine
         self.store = store
         self.meetings = meetings
         self.listener = listener
@@ -77,6 +82,14 @@ final class CallNotes {
 
     static func appleListener() -> (any CallListener)? {
         if #available(macOS 26, *) { AppleListener() } else { nil }
+    }
+
+    func use(_ engine: CallEngine, defaults: UserDefaults = .standard) async {
+        defaults.set(engine.rawValue, forKey: CallEngine.key)
+        self.engine = engine
+        listener = engine.listener(in: store.directory)
+        speech = .checking
+        await start()
     }
 
     func refresh() {
@@ -128,11 +141,18 @@ final class CallNotes {
     func download() async {
         guard let listener else { return }
         speech = .downloading
+        downloadProgress = nil
         do {
-            try await listener.install()
+            try await listener.install { value in
+                Task { @MainActor [weak self] in
+                    guard let self, self.speech == .downloading else { return }
+                    self.downloadProgress = max(self.downloadProgress ?? 0, value)
+                }
+            }
         } catch {
-            problems.show("The English speech model did not download: \(error.localizedDescription)")
+            problems.show("\(engine.modelName) did not download: \(error.localizedDescription)")
         }
+        downloadProgress = nil
         await start()
     }
 

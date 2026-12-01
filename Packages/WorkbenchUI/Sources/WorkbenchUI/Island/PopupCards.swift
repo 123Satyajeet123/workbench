@@ -31,15 +31,24 @@ enum PopupCards {
         let due = meetings.filter { meeting in
             meeting.joinURL != nil && !dismissed.contains(PopupCard.meeting(meeting).id)
                 && now >= meeting.start.addingTimeInterval(-joinBefore)
-                && now < meeting.start.addingTimeInterval(joinAfter)
+                && now < meeting.start.addingTimeInterval(joinAfter) && !(recording != nil && now >= meeting.start)
         }
         return cards + due.sorted { $0.start < $1.start }.map(PopupCard.meeting)
     }
 
     static func when(_ meeting: Meeting, at now: Date) -> String {
-        let minutes = Int((meeting.start.timeIntervalSince(now) / 60).rounded())
-        if minutes > 0 { return "Starts in \(minutes) min" }
-        if minutes == 0 { return "Starting now" }
-        return "Started \(-minutes) min ago"
+        let seconds = meeting.start.timeIntervalSince(now)
+        if seconds > 30 { return "In \(max(1, Int((seconds / 60).rounded()))) min" }
+        if seconds > -60 { return "Now" }
+        return "Started \(Int((-seconds / 60).rounded())) min ago"
+    }
+
+    static func isSoon(_ meeting: Meeting, at now: Date) -> Bool { meeting.start.timeIntervalSince(now) <= 60 }
+
+    static func detail(_ meeting: Meeting) -> String {
+        let names = meeting.guests.map { $0.name.isEmpty ? $0.email : $0.name }.filter { !$0.isEmpty }
+        let more = names.count > 2 ? " +\(names.count - 2)" : ""
+        let people = names.isEmpty ? nil : "with " + names.prefix(2).joined(separator: ", ") + more
+        return [meeting.joinService, people].compactMap { $0 }.joined(separator: " · ")
     }
 }

@@ -1,5 +1,6 @@
 import Foundation
 import LocalSources
+import MailReader
 import TelegramReader
 import WorkbenchCore
 
@@ -25,4 +26,7 @@ enum MachineKey {
     }
     static func agreement(_ task: String) -> StateKey<[PastDeal]> { .json("\(task).agreement") }
     static func drift(_ task: String) -> StateKey<String> { .text("\(task).drift") }
+    static func folder(_ task: String) -> StateKey<String> { .text("\(task).folder") }
+    static func mailAccount(_ task: String) -> StateKey<IMAPAccount> { .json("\(task).mail.account") }
+    static func mailboxes(_ task: String) -> StateKey<[Mailbox]> { .json("\(task).mail.boxes") }
 }

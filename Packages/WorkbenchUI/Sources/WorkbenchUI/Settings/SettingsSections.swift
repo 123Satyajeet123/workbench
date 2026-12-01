@@ -131,6 +131,18 @@ private struct AutoRecordSection: View {
                 }
             }
             SettingRow(
+                "Transcribe calls with",
+                "Whisper understands English, Hindi and both mixed in one call. Both run on this Mac. To transcribe an earlier call again, use Try again on it."
+            ) {
+                Picker(
+                    "Transcribe calls with",
+                    selection: Binding(get: { notes.engine }, set: { engine in Task { await notes.use(engine) } })
+                ) {
+                    ForEach(CallEngine.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .labelsHidden().fixedSize()
+            }
+            SettingRow(
                 "Spot calls",
                 "When an app uses your microphone for a call, Workbench asks in the notch whether to record it."
             ) {

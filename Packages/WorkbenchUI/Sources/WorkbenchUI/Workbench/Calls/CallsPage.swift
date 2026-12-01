@@ -114,11 +114,17 @@ private struct SpeechBanner: View {
         switch notes.speech {
         case .checking, .ready: EmptyView()
         case .needsDownload:
-            banner("Transcripts use Apple's English speech model, which runs on this Mac. It's a one-time download.") {
+            banner(notes.engine.downloadNote) {
                 Button("Download") { Task { await notes.download() } }.buttonStyle(.primary)
             }
         case .downloading:
-            banner("Downloading the English speech model…") { ProgressView().controlSize(.small) }
+            banner(notes.engine.downloading(notes.downloadProgress)) {
+                if let done = notes.downloadProgress, done < 1 {
+                    ProgressView(value: done).frame(width: 140)
+                } else {
+                    ProgressView().controlSize(.small)
+                }
+            }
         case .unavailable(let reason):
             banner(reason) { EmptyView() }
         }
@@ -181,6 +187,12 @@ private struct CallCard: View {
                 RevealButton(folder: recording.folder)
             } else {
                 Text(span).foregroundStyle(.supporting).monospacedDigit()
+            }
+            if recording.state == .saved {
+                Button("Transcribe again", systemImage: "arrow.clockwise") { Task { await notes.retry(recording) } }
+                    .labelStyle(.iconOnly).buttonStyle(.ghost).foregroundStyle(.sidebarIcon)
+                    .disabled(notes.working.contains(recording.id) || notes.speech != .ready)
+                    .help("Transcribe again with \(notes.engine.title), then write new notes")
             }
             DeleteCallButton { isDeleting = true }.disabled(notes.working.contains(recording.id))
         }

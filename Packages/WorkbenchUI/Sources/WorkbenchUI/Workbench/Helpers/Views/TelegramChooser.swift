@@ -218,8 +218,18 @@ private struct TelegramChatsCard: View {
                     }
                 }
             }
-            Button("Sign out of Telegram") { run("sign out of Telegram", source.account.signOut) }
-                .buttonStyle(.ghost).foregroundStyle(.supporting)
+            Button(
+                source.account.owner == nil
+                    ? "Sign out of the shared Telegram login" : "Sign out of this folder's Telegram"
+            ) {
+                run("sign out of Telegram", source.account.signOut)
+            }
+            .help(
+                source.account.owner == nil
+                    ? "Every Telegram machine on the shared login stops reading. Your phone stays signed in."
+                    : "Only the machines in this folder stop reading. Your phone stays signed in."
+            )
+            .buttonStyle(.ghost).foregroundStyle(.supporting)
         }
     }
 

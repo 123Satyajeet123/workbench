@@ -14,6 +14,8 @@ struct SourceChooser: View {
             LabelChooser(model: model, source: source)
         } else if let source = model.source as? TelegramSource {
             TelegramChooser(model: model, source: source)
+        } else if let source = model.source as? IMAPSource {
+            MailAccountChooser(model: model, source: source)
         }
     }
 }

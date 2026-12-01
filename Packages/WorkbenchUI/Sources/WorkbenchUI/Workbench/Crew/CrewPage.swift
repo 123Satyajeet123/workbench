@@ -87,7 +87,7 @@ private struct MachineCard: View {
                     UpdateBanner(name: helper.name, changes: update.changes) { crew.upgrade(helper) }
                 }
                 HStack {
-                    Button(helper.isPaused ? "Resume" : "Pause") { crew.setPaused(helper, !helper.isPaused) }
+                    Button(helper.isPaused ? "Resume" : "Pause") { crew.togglePause(helper) }
                     Button("Open \(helper.name)", action: open).buttonStyle(.primary)
                 }
             })

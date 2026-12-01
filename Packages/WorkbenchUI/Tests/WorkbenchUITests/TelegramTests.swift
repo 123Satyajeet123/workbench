@@ -100,9 +100,9 @@ nonisolated private let apiHash = "0123456789abcdef0123456789abcdef"
         #expect(lines.first?.quotable == ["[voice note] the API keys are in"])
     }
 
-    @Test func aNewMachineReadsWhatsAppOrTelegram() {
-        #expect(MachineTemplate.addable == [.team, .teamTelegram])
-        #expect(MachineTemplate.addable.map(\.reads) == ["WhatsApp", "Telegram"])
+    @Test func aNewMachineReadsWhatsAppTelegramOrMail() {
+        #expect(MachineTemplate.addable == [.team, .teamTelegram, .teamMail])
+        #expect(MachineTemplate.addable.map(\.reads) == ["WhatsApp", "Telegram", "Mail (IMAP)"])
     }
 
     @Test func switchingTelegramOrCaptureOffClosesTheConnectionAndConnectingAgainResumes() async throws {
@@ -154,7 +154,7 @@ nonisolated private let apiHash = "0123456789abcdef0123456789abcdef"
 
     @Test func readingADaySendsTheGroupsLinesAndKeepsTheFacts() async throws {
         let reply = #"""
-            {"items":[{"person":"Asha","project":"Login","kind":"done","text":"Login API","eta":"","asks":"fyi","stance":"said","cite":11,"quote":"login API done"}],"closes":[]}
+            {"items":[{"person":"Asha","project":"Login","kind":"done","text":"Login API","eta":"","at":"","asks":"fyi","stance":"said","cite":11,"quote":"login API done"}],"closes":[]}
             """#
         let (relay, _, _, model, source, service) = try makeRelay(reply: reply)
         try await connected(source)
@@ -297,6 +297,64 @@ nonisolated private let apiHash = "0123456789abcdef0123456789abcdef"
         try account.connect(apiID: "777", apiHash: apiHash)
         #expect(service.connected.withLock { $0.last?.databaseKey } == Data(repeating: 7, count: 32))
         #expect(secrets.values.withLock { Set($0.keys) } == [TelegramAccount.Name.keys])
+    }
+
+    @Test func aFoldersOwnLoginSharesTheAppKeysButNotTheDatabaseAndReadsNoMoreSecrets() throws {
+        let capture = try CaptureService(store: try scratchStore())
+        let secrets = MemorySecrets()
+        let keyring = TelegramKeyring(secrets: secrets)
+        let (main, other) = (FakeTelegram(), FakeTelegram())
+        let shared = TelegramAccount(service: main, capture: capture, keyring: keyring)
+        let own = TelegramAccount(service: other, capture: capture, keyring: keyring, owner: "hizen")
+        #expect(own.hasKeys == false)
+        try shared.connect(apiID: "12345", apiHash: apiHash)
+        let reads = secrets.reads.withLock { $0.count }
+        #expect(own.hasKeys)
+        try own.resume()
+        let first = try #require(main.connected.withLock { $0.last })
+        let second = try #require(other.connected.withLock { $0.last })
+        #expect(first.apiID == second.apiID && first.apiHash == second.apiHash)
+        #expect(first.databaseKey != second.databaseKey && second.databaseKey.count == 32)
+        #expect(secrets.reads.withLock { $0.count } == reads, "the keys are read once for every login")
+        #expect(TelegramKeyring(secrets: secrets).keys(for: "hizen")?.databaseKey == second.databaseKey)
+    }
+
+    @Test func aFolderReadsWithItsOwnTelegramLoginAndWhatsAppBusinessAndAMovedMachineFollows() throws {
+        let store = try scratchStore()
+        try store.seedMachines(MachineTemplate.seeded.map { ($0.spec, $0.name) })
+        let capture = try CaptureService(store: store)
+        let made = Mutex<[String]>([])
+        let crew = Crew(
+            store: store, capture: capture, founder: { "Kabir" }, makeModel: nil,
+            notifications: Notifications(notifier: FakeNotifier()),
+            telegram: TelegramAccount(service: FakeTelegram(), capture: capture, secrets: MemorySecrets()),
+            telegramService: { id in
+                made.withLock { $0.append(id) }
+                return FakeTelegram()
+            })
+        let hizen = try #require(crew.createFolder(named: "Hizen"))
+        let navabrava = try #require(crew.createFolder(named: "Navabrava"))
+        let relayID = try #require(crew.create(from: .teamTelegram, name: "Relay", in: hizen))
+        crew.move(try #require(crew.team), to: hizen)
+        let shared = try #require(crew.helper(id: relayID)?.source as? TelegramSource)
+        #expect(shared.account === crew.telegram && made.withLock { $0 }.isEmpty)
+
+        crew.setOwnsTelegram(hizen, true)
+        crew.setReadsWhatsAppBusiness(hizen, true)
+        let own = try #require(crew.helper(id: relayID)?.source as? TelegramSource)
+        #expect(own.account !== crew.telegram && own.account.owner == hizen.id && made.withLock { $0 } == [hizen.id])
+        #expect((crew.team?.source as? WhatsAppSource)?.container == WhatsAppChatReader.businessContainer)
+        #expect(crew.folders.first?.name == "Hizen" && crew.folders.first?.ownsTelegram == true)
+
+        crew.rename(hizen, to: "Hizen Labs")
+        #expect((crew.helper(id: relayID)?.source as? TelegramSource)?.account === own.account, "kept, not rebuilt")
+        #expect(crew.folders.first?.ownsTelegram == true, "renaming keeps the logins")
+
+        crew.move(try #require(crew.helper(id: relayID)), to: navabrava)
+        #expect((crew.helper(id: relayID)?.source as? TelegramSource)?.account === crew.telegram)
+        crew.move(try #require(crew.team), to: navabrava)
+        #expect((crew.team?.source as? WhatsAppSource)?.container == WhatsAppChatReader.defaultContainer)
+        #expect(crew.problem == nil)
     }
 
     @Test func aMachineThatReadOneGroupKeepsIt() async throws {

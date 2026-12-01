@@ -7,6 +7,7 @@ import WorkbenchCore
 final class MachineContext {
     private(set) var machine: Machine
     private(set) var day: WorkDay
+    var isFolderPaused = false
     let problems = ProblemSlot()
     let notifications: Notifications
 
@@ -30,7 +31,7 @@ final class MachineContext {
 
     var spec: HelperSpec { machine.spec }
     var name: String { machine.name }
-    var isPaused: Bool { machine.state == .paused }
+    var isPaused: Bool { machine.state == .paused || isFolderPaused }
     var today: WorkDay { WorkDay(containing: store.clock()) }
 
     func use(_ machine: Machine) { self.machine = machine }
@@ -64,11 +65,8 @@ final class MachineContext {
 
     func grant() async throws -> CaptureGrant {
         let labels = source.grantLabels
-        for label in labels.dropLast() { _ = try await grant(label) }
-        return try await grant(labels.last ?? nil)
-    }
-
-    private func grant(_ label: String?) async throws -> CaptureGrant {
-        try await store.grant(for: spec.source.kind, label: label, at: store.clock())
+        let grants = try await store.grants(
+            for: spec.source.kind, labels: labels.isEmpty ? [nil] : labels, at: store.clock())
+        return grants[grants.count - 1]
     }
 }

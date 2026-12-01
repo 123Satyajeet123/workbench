@@ -1,5 +1,6 @@
 import Foundation
 import SQLite3
+import Synchronization
 import WorkbenchCore
 
 let selfJID = "919800000001@s.whatsapp.net"
@@ -10,6 +11,18 @@ let otherGroupJID = "120300000000000002@g.us"
 struct FixedPolicy: CapturePolicyProvider {
     var policy: CapturePolicy
     func currentPolicy() async throws -> CapturePolicy { policy }
+}
+
+final class CountingPolicy: CapturePolicyProvider {
+    let policy: CapturePolicy
+    let reads = Mutex(0)
+
+    init(_ policy: CapturePolicy) { self.policy = policy }
+
+    func currentPolicy() async throws -> CapturePolicy {
+        reads.withLock { $0 += 1 }
+        return policy
+    }
 }
 
 let whatsappOn = FixedPolicy(
@@ -60,12 +73,12 @@ struct WhatsAppFixture {
         try run(sql)
     }
 
-    func own(phone: String, lid: String) throws {
+    func own(phone: String, lid: String, app: String = "group.net.whatsapp.WhatsApp.shared") throws {
         let folder = container.appending(path: "Library/Preferences")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let data = try PropertyListSerialization.data(
             fromPropertyList: ["OwnJabberID": phone, "lid": lid], format: .binary, options: 0)
-        try data.write(to: folder.appending(path: "group.net.whatsapp.WhatsApp.shared.plist"))
+        try data.write(to: folder.appending(path: "\(app).plist"))
     }
 
     func contacts(_ rows: [(lid: String, name: String)]) throws {

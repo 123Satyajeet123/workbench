@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import WorkbenchCore
 
@@ -15,6 +16,18 @@ struct FactActions: View {
             } else if items.contains(where: model.isClosable) {
                 Button("Done", systemImage: "checkmark.circle") { act(.done, "Done") }
                     .help("Done: close it")
+            }
+            if let start = items.first?.startsAt, !model.isDone(items) {
+                Button("Add to calendar", systemImage: "calendar.badge.plus") { addToCalendar() }
+                    .help(
+                        "Opens Calendar with this as an event at \(start.formatted(date: .abbreviated, time: .shortened)). You choose the calendar and confirm."
+                    )
+            }
+            if let item = items.first, let link = URL(string: item["url"]), !item["url"].isEmpty {
+                Button(item.source == .gitlab ? "Open in GitLab" : "Open link", systemImage: "arrow.up.right.square") {
+                    NSWorkspace.shared.open(link)
+                }
+                .help(item["url"])
             }
             Menu("More", systemImage: "ellipsis.circle") {
                 Menu("Snooze", systemImage: "clock") {
@@ -35,6 +48,15 @@ struct FactActions: View {
     private static let snoozes: [(title: String, days: Int)] = [
         ("Until tomorrow", 1), ("For 3 days", 3), ("For a week", 7),
     ]
+
+    private func addToCalendar() {
+        guard let item = items.first else { return }
+        do {
+            try CalendarHandoff.open(item, title: summary)
+        } catch {
+            model.problems.report("open Calendar", error)
+        }
+    }
 
     private func act(_ choice: FactChoice, _ verb: String) {
         model.perform(choice, on: items, text: "\(verb): \(summary)")

@@ -21,6 +21,12 @@ struct MachineTemplate: Identifiable, Hashable {
             "Reads one Telegram group whose members all agreed, and keeps each person's plans, done work, blockers, commitments, decisions and questions, by project.",
         reads: "Telegram"
     )
+    static let teamMail = MachineTemplate(
+        spec: .teamMail, name: "Post", role: "Mail facts",
+        detail:
+            "Reads the mailboxes you choose on any IMAP mail account, such as Murena, Fastmail, Zoho, iCloud or Gmail, and keeps each person's plans, done work, blockers, commitments, decisions and questions, by project.",
+        reads: "Mail (IMAP)"
+    )
     static let timeline = MachineTemplate(
         spec: .timeline, name: "Timeline", role: "Day timeline",
         detail: "Turns your screen sessions into blocks of work with the words they came from.")
@@ -43,9 +49,11 @@ struct MachineTemplate: Identifiable, Hashable {
         detail:
             "Follows the open commitments, questions and decisions of Pip and tells you what is overdue, quiet, blocked or drifting."
     )
-    static let all = [team, teamTelegram, timeline, pages, derailment, dealIntake, founderCheck, companySignals]
+    static let all = [
+        team, teamTelegram, teamMail, timeline, pages, derailment, dealIntake, founderCheck, companySignals,
+    ]
     static let seeded = [team, timeline]
-    static let addable = [team, teamTelegram]
+    static let addable = [team, teamTelegram, teamMail]
 
     static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
     func hash(into hasher: inout Hasher) { hasher.combine(id) }

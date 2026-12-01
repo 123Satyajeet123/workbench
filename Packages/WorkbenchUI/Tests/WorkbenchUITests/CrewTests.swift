@@ -1,5 +1,6 @@
 import CaptureService
 import Foundation
+import LocalSources
 import Testing
 import WorkbenchCore
 
@@ -18,6 +19,58 @@ import WorkbenchCore
         #expect(crew.machines.map(\.name) == ["Pip", "Timeline"])
         #expect(crew.timeline?.spec.task == HelperSpec.timeline.task)
         #expect(crew.crew.map(\.name) == ["Pip"])
+    }
+
+    @Test func machinesMoveIntoFoldersThatPauseTogetherAndKeepAMachinesOwnPause() throws {
+        let (crew, store) = try crew()
+        let pip = try #require(crew.team)
+        let relayID = try #require(crew.create(from: .teamTelegram, name: "Relay"))
+        let quietID = try #require(crew.create(from: .team, name: "Quiet"))
+        let relay = try #require(crew.helper(id: relayID))
+        let quiet = try #require(crew.helper(id: quietID))
+        let hizen = try #require(crew.createFolder(named: "  Hizen "))
+        #expect(crew.createFolder(named: "  ") == nil)
+        crew.move(pip, to: hizen)
+        crew.move(relay, to: hizen)
+        crew.move(quiet, to: hizen)
+        crew.setPaused(quiet, true)
+        #expect(crew.folders.map(\.name) == ["Hizen"])
+        #expect(crew.machines(in: hizen).map(\.name) == ["Pip", "Relay", "Quiet"] && crew.machines(in: nil).isEmpty)
+
+        crew.setPaused(hizen, true)
+        #expect(pip.isPaused && relay.isPaused && pip.isPausedByFolder && pip.machine.state == .active)
+        crew.togglePause(relay)
+        #expect(!pip.isPaused && !relay.isPaused, "resuming a machine paused by its folder resumes the folder")
+        #expect(quiet.isPaused, "a machine paused on its own stays paused")
+
+        let reopened = Crew(store: store, capture: try CaptureService(store: store), founder: { "Kabir" })
+        #expect(reopened.folders.map(\.name) == ["Hizen"] && reopened.folder(of: reopened.team!)?.id == hizen.id)
+
+        crew.rename(hizen, to: "Hizen Labs")
+        crew.move(relay, to: nil)
+        #expect(crew.folder(of: pip)?.name == "Hizen Labs" && crew.folder(of: relay) == nil)
+        let renamed = try #require(crew.folders.first)
+        crew.delete(renamed)
+        #expect(crew.folders.isEmpty && crew.folder(of: pip) == nil && crew.machines(in: nil).count == 3)
+        #expect(try MachineKey.folder(pip.spec.task).load(from: store)?.isEmpty != false)
+        #expect(crew.problem == nil)
+    }
+
+    @Test func aMachineIsAddedStraightIntoAFolder() throws {
+        let (crew, _) = try crew()
+        let hizen = try #require(crew.createFolder(named: "Hizen"))
+        let id = try #require(crew.create(from: .teamTelegram, name: "Relay", in: hizen))
+        let relay = try #require(crew.helper(id: id))
+        #expect(crew.folder(of: relay)?.id == hizen.id && crew.machines(in: hizen).map(\.name) == ["Relay"])
+    }
+
+    @Test func deletingAMachinesDataForgetsItsFolder() throws {
+        let (crew, store) = try crew()
+        let pip = try #require(crew.team)
+        let hizen = try #require(crew.createFolder(named: "Hizen"))
+        crew.move(pip, to: hizen)
+        try store.delete(.machine(pip.spec.task))
+        #expect(try MachineKey.folder(pip.spec.task).load(from: store) == nil)
     }
 
     @Test func aMachineIsAddedRenamedGivenANewBriefPausedAndDeleted() throws {
@@ -107,5 +160,27 @@ import WorkbenchCore
         let updated = try #require(crew.machines.first { $0.name == "Pip" })
         #expect(updated.spec.task == HelperSpec.team.task && updated.spec.lifecycle != nil)
         #expect(crew.update(for: updated) == nil)
+    }
+}
+
+@Suite struct TeamPickerRowsTests {
+    private func members(_ count: Int) throws -> [WhatsAppMember] {
+        let json =
+            "["
+            + (0..<count).map { #"{"jid":"\#($0)@s.whatsapp.net","name":"Person \#($0)"}"# }
+            .joined(separator: ",") + "]"
+        return try JSONDecoder().decode([WhatsAppMember].self, from: Data(json.utf8))
+    }
+
+    @Test func thousandsOfPeopleShowTheTeamThenAFewMatchesOnly() throws {
+        let everyone = try members(9510)
+        let team: Set<String> = ["9000@s.whatsapp.net"]
+        let rows = TeamPicker.rows(everyone, query: "", isTeammate: { team.contains($0.jid) })
+        #expect(rows.shown.count == TeamPicker.limit && rows.hidden == 9510 - TeamPicker.limit)
+        #expect(rows.shown.first?.name == "Person 9000", "the ticked come first")
+        let found = TeamPicker.rows(everyone, query: "Person 951", isTeammate: { team.contains($0.jid) })
+        #expect(found.shown.map(\.name).contains("Person 951") && found.shown.count <= TeamPicker.limit)
+        let few = TeamPicker.rows(try members(5), query: "", isTeammate: { _ in false })
+        #expect(few.shown.count == 5 && few.hidden == 0)
     }
 }

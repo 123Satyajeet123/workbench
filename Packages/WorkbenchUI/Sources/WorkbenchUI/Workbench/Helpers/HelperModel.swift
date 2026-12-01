@@ -48,12 +48,17 @@ final class HelperModel {
     var name: String { shared.name }
     var role: String { isPaused ? "Paused" : MachineTemplate.of(machine)?.role ?? "" }
     var isPaused: Bool { shared.isPaused }
+    var isPausedByFolder: Bool {
+        get { shared.isFolderPaused }
+        set { shared.isFolderPaused = newValue }
+    }
     var day: WorkDay { shared.day }
     var today: WorkDay { shared.today }
     var scope: String { source.scope }
     var isReady: Bool { source.isReady }
     var isChoosingSource: Bool {
         !isReady || (source as? WhatsAppSource)?.isChanging == true || (source as? TelegramSource)?.isChanging == true
+            || (source as? IMAPSource)?.isChanging == true
     }
     var context: [String: [String]] { source.context }
     var notifications: Notifications { shared.notifications }

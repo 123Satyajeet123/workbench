@@ -9,6 +9,7 @@ public enum SourceKind: String, Codable, CaseIterable, Sendable {
     case mail
     case calendar
     case web
+    case gitlab
 }
 
 extension SourceKind {
