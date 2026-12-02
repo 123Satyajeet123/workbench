@@ -37,7 +37,7 @@ struct FactActions: View {
                         Button(snooze.title) { act(.snooze(until: model.today.adding(days: snooze.days)), "Snoozed") }
                     }
                 }
-                if row != nil { Button("Edit…", systemImage: "pencil") { isEditing = true } }
+                if let row, row.reason.isEditable { Button("Edit…", systemImage: "pencil") { isEditing = true } }
                 if let mine = items.first, mine.task == MyTasks.task {
                     Menu("Move to folder", systemImage: "folder") {
                         Button("No folder") { model.move(mine, toFolder: nil) }

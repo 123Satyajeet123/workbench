@@ -68,21 +68,12 @@ import Testing
         #expect(try store.addTask(QuickTask(text: "  ", due: nil, at: nil), folder: nil) == nil)
     }
 
-    @Test func deleteRemovesOnlyYourTasksAndMoveChangesTheFolder() throws {
+    @Test func moveChangesTheFolderAndClearsIt() throws {
         let store = try makeStore()
         let mine = try #require(try store.addTask(QuickTask(text: "A", due: nil, at: nil), folder: nil))
-        let deal = try store.writer.write { db in
-            try Store.insertItem(
-                db, task: DealAction.task, run: nil, day: today, scope: "", source: .typed, cite: (0, 0),
-                span: (t0, t0), fields: ["kind": "commitment", "text": "Call"], quote: "Call", at: t0)
-        }
         try store.moveTask(mine, toFolder: "f2")
         #expect(try store.queries.openMyTasks().first?["folder"] == "f2")
         try store.moveTask(mine, toFolder: nil)
         #expect(try store.queries.openMyTasks().first?.fields["folder"] == nil)
-        try store.deleteTask(mine)
-        try store.deleteTask(deal)
-        #expect(try store.queries.openMyTasks().isEmpty)
-        #expect(try store.queries.dealActions().count == 1)
     }
 }

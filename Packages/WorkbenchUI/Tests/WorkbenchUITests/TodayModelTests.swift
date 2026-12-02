@@ -97,6 +97,29 @@ import WorkbenchCore
         #expect(relay["at"] == "10:00" && relay["text"] == "Get the API keys from Neel")
     }
 
+    @Test func anEditedDealActionShowsItsNewWording() async throws {
+        let day = try await setup(sample: false)
+        let action = Item(
+            id: 1, task: DealAction.task, day: day.today, scope: "", source: .typed, citeFirst: 0, citeLast: 0,
+            start: noon, end: noon, fields: ["text": "Get the cap table today"], quote: "Get the cap table", run: nil)
+        #expect(day.model.title(of: action) == "Get the cap table today")
+    }
+
+    @Test func alertsAndWatchRowsCannotBeEdited() {
+        #expect(!TaskRow.Reason.alert.isEditable && !TaskRow.Reason.watch.isEditable)
+        #expect(TaskRow.Reason.asks.isEditable && TaskRow.Reason.yours.isEditable)
+    }
+
+    @Test func deletingYourTaskCanBeUndone() async throws {
+        let day = try await setup(sample: false)
+        #expect(day.model.addTask("call Ravi", folder: nil))
+        let mine = try #require(try day.store.queries.openMyTasks().first)
+        day.model.delete(mine)
+        #expect(try day.store.queries.openMyTasks().isEmpty && day.model.undoable != nil)
+        day.model.undo()
+        #expect(try day.store.queries.openMyTasks().map(\.id) == [mine.id])
+    }
+
     @Test func notSameSplitsARowAndStaysSplitAfterRelaunch() async throws {
         let day = try await setup(sample: false)
         let row = try await mixedRow(day)

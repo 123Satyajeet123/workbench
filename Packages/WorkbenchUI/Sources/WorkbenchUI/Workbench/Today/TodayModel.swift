@@ -362,7 +362,9 @@ final class TodayModel {
     }
 
     func title(of item: Item) -> String {
-        if [CallAction.task, GitLabTodos.task, GitLabMergeRequests.task, MyTasks.task].contains(item.task) {
+        if [CallAction.task, GitLabTodos.task, GitLabMergeRequests.task, MyTasks.task, DealAction.task].contains(
+            item.task)
+        {
             return item["text"]
         }
         let field = crew.helper(task: item.task)?.spec.title
@@ -397,8 +399,15 @@ final class TodayModel {
 
     func delete(_ item: Item) {
         guard item.task == MyTasks.task, let id = item.id else { return }
-        problems.attempt("delete that task", clearing: true) { try store.deleteTask(id) }
-        refresh()
+        let plan: [ItemAction: [Int64]] = [.done(outcome: "dropped"): [id]]
+        do {
+            try store.apply(plan)
+            undoable = Undo(plan: plan, text: "Deleted: \(title(of: item))")
+            reloadMachines()
+        } catch {
+            refresh()
+            problems.report("delete that task", error)
+        }
     }
 
     func move(_ item: Item, toFolder folder: String?) {

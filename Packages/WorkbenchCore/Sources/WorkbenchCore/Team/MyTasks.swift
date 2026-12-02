@@ -158,12 +158,6 @@ extension Store {
         }
     }
 
-    public func deleteTask(_ id: Int64) throws {
-        try writer.write { db in
-            try db.execute(sql: "DELETE FROM item WHERE id = ? AND task = ?", arguments: [id, MyTasks.task])
-        }
-    }
-
     public func moveTask(_ id: Int64, toFolder folder: String?) throws {
         try writer.write { db in
             guard

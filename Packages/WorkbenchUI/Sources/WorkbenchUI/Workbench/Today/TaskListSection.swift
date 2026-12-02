@@ -53,6 +53,8 @@ struct TaskLine: View {
 }
 
 extension TaskRow.Reason {
+    var isEditable: Bool { self != .alert && self != .watch }
+
     var label: String {
         switch self {
         case .alert: "Alert"
