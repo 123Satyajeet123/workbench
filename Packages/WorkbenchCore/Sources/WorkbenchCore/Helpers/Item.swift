@@ -63,6 +63,11 @@ public struct Item: Sendable, Equatable, Identifiable {
     public subscript(field: String) -> String { fields[field] ?? "" }
 
     func repeats(_ marked: Item, citation: HelperSpec.Citation, choices: [String] = []) -> Bool {
+        let (said, marked) = (asSaid, marked.asSaid)
+        return said.repeatsAsSaid(marked, citation: citation, choices: choices)
+    }
+
+    private func repeatsAsSaid(_ marked: Item, citation: HelperSpec.Citation, choices: [String]) -> Bool {
         switch citation {
         case .range: start < marked.end && marked.start < end
         case .one: citeFirst == marked.citeFirst && fields == marked.fields && quote == marked.quote

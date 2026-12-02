@@ -67,4 +67,12 @@ import Testing
         let item = try #require(try open().first)
         #expect(item["text"] == "Get login fix merged" && item["reason"] == "Ready to merge")
     }
+
+    @Test func whatAMachineSaidIsTheFieldsBeforeAnyEdit() throws {
+        let store = try makeStore()
+        let id = try seededFact(store, text: "Send the deck", eta: "")
+        try store.edit(item: id, to: ItemEdit(text: "Send Ravi the seed deck", due: today, at: "10:00"))
+        let said = try fact(store).asSaid
+        #expect(said.fields == ["kind": "commitment", "text": "Send the deck", "eta": "", "at": ""])
+    }
 }

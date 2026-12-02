@@ -143,6 +143,18 @@ private func read(
         #expect(kept.first?["text"] == "Ship login")
     }
 
+    @Test func reReadingTheSameDayAfterAnEditAddsNoSecondCopy() async throws {
+        let store = try makeStore()
+        let reading = [entry("Asha", cite: 11, quote: "login"), entry("Asha", cite: 11, quote: "payments")]
+        try await save(reading, into: store)
+        let edited = try #require(try items(store).first?.id)
+        try store.edit(item: edited, to: ItemEdit(text: "Ship login", due: day.adding(days: 1), at: nil))
+        try await save(reading, into: store)
+        let after = try items(store)
+        #expect(after.count == 2)
+        #expect(after.filter { $0.quote == "login" }.compactMap(\.id) == [edited])
+    }
+
     @Test func aNewReadingReplacesWhatIsUnmarkedKeepsWhatIsMarkedAndDoesNotRepeatIt() async throws {
         let store = try makeStore()
         try await save(

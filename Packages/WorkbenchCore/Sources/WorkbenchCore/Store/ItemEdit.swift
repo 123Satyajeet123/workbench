@@ -19,6 +19,14 @@ extension Item {
     public var editedFields: Set<String> {
         Set(self[Self.editedField].split(separator: ",").map(String.init))
     }
+
+    public var asSaid: Item {
+        guard !editedFields.isEmpty || fields.keys.contains(where: { $0.hasPrefix("was.") }) else { return self }
+        var item = self
+        for field in editedFields { item.fields[field] = fields["was.\(field)"] ?? "" }
+        item.fields = item.fields.filter { $0.key != Self.editedField && !$0.key.hasPrefix("was.") }
+        return item
+    }
 }
 
 extension Store {

@@ -181,7 +181,7 @@ public struct HelperReader: Sendable {
     static func examples(_ examples: [Item], spec: HelperSpec) -> String {
         guard !examples.isEmpty else { return "" }
         let lines = examples.map { item in
-            "- \(item.state.word): \(spec.shownValues(of: item)) — \"\(item.quote)\""
+            "- \(item.state.word): \(spec.shownValues(of: item.asSaid)) — \"\(item.quote)\""
         }
         return "Examples the founder marked on other days:\n" + lines.joined(separator: "\n") + "\n\n"
     }
@@ -191,7 +191,8 @@ public struct HelperReader: Sendable {
         let lines = open.enumerated().map { handle, item in
             let line = "F\(handle + 1) (\(item.day)) "
             return spec.lifecycle == nil
-                ? line + followedValues(of: item) + " — \"\(item.quote)\"" : line + spec.shownValues(of: item)
+                ? line + followedValues(of: item.asSaid) + " — \"\(item.quote)\""
+                : line + spec.shownValues(of: item.asSaid)
         }
         return "Still open from earlier days:\n" + lines.joined(separator: "\n") + "\n\n"
     }
