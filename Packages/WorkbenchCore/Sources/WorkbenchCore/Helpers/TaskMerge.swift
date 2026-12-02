@@ -31,7 +31,7 @@ public enum TaskMerge {
     }
 
     public static func isSame(_ a: Item, _ b: Item, folder: (Item) -> String, notSame: Set<ItemPair>) -> Bool {
-        guard folder(a) == folder(b) else { return false }
+        guard a.task != b.task, folder(a) == folder(b) else { return false }
         if let first = a.id, let second = b.id, notSame.contains(ItemPair(first, second)) { return false }
         switch (a.dueDay, b.dueDay) {
         case (nil, nil): break

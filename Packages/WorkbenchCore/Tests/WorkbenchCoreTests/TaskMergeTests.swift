@@ -21,15 +21,16 @@ func taskFact(
 
     @Test func theSamePromiseFromChatAndMailMerges() {
         let chat = taskFact(1, text: "Send Ravi the seed deck", person: "Ravi", eta: "2026-09-22")
-        let mail = taskFact(2, text: "send the seed deck to Ravi", person: "ravi", eta: "2026-09-23", source: .mail)
+        let mail = taskFact(
+            2, text: "send the seed deck to Ravi", person: "ravi", eta: "2026-09-23", source: .mail, task: "team.mail")
         #expect(ids(TaskMerge.groups([chat, mail], folder: { _ in "" }, notSame: [])) == [[1, 2]])
     }
 
     @Test func differentFoldersDueDaysApartOrSplitPairsStayApart() {
         let a = taskFact(1, text: "Send Ravi the seed deck", person: "Ravi", eta: "2026-09-22")
-        let farther = taskFact(2, text: "Send Ravi the seed deck", person: "Ravi", eta: "2026-09-25")
-        let otherFolder = taskFact(3, text: "Send Ravi the seed deck", person: "Ravi", eta: "2026-09-22")
-        let split = taskFact(4, text: "Send Ravi the seed deck", person: "Ravi", eta: "2026-09-22")
+        let farther = taskFact(2, text: "Send Ravi the seed deck", person: "Ravi", eta: "2026-09-25", task: "b")
+        let otherFolder = taskFact(3, text: "Send Ravi the seed deck", person: "Ravi", eta: "2026-09-22", task: "c")
+        let split = taskFact(4, text: "Send Ravi the seed deck", person: "Ravi", eta: "2026-09-22", task: "d")
         let groups = TaskMerge.groups(
             [a, farther, otherFolder, split], folder: { $0.id == 3 ? "f2" : "f1" }, notSame: [ItemPair(4, 1)])
         #expect(ids(groups) == [[1], [2], [3], [4]])
@@ -37,15 +38,15 @@ func taskFact(
 
     @Test func oneDatedAndOneUndatedDoNotMerge() {
         let dated = taskFact(1, text: "Send Ravi the seed deck", person: "Ravi", eta: "2026-09-22")
-        let undated = taskFact(2, text: "Send Ravi the seed deck", person: "Ravi")
+        let undated = taskFact(2, text: "Send Ravi the seed deck", person: "Ravi", task: "b")
         #expect(!TaskMerge.isSame(dated, undated, folder: { _ in "" }, notSame: []))
     }
 
     @Test func aReviewerListMatchesWholeNamesOnly() {
         let mr = taskFact(1, text: "Fix login timeout", person: "Asha, Neel", project: "web")
-        let neel = taskFact(2, text: "Fix login timeout copy", person: "neel", project: "docs")
-        let nee = taskFact(3, text: "Fix login timeout copy", person: "Nee", project: "docs")
-        let unrelated = taskFact(4, text: "Review billing page", person: "Neel", project: "web")
+        let neel = taskFact(2, text: "Fix login timeout copy", person: "neel", project: "docs", task: "b")
+        let nee = taskFact(3, text: "Fix login timeout copy", person: "Nee", project: "docs", task: "b")
+        let unrelated = taskFact(4, text: "Review billing page", person: "Neel", project: "web", task: "b")
         #expect(TaskMerge.isSame(mr, neel, folder: { _ in "" }, notSame: []))
         #expect(!TaskMerge.isSame(mr, nee, folder: { _ in "" }, notSame: []))
         #expect(!TaskMerge.isSame(mr, unrelated, folder: { _ in "" }, notSame: []))
@@ -53,7 +54,7 @@ func taskFact(
 
     @Test func noSharedPersonOrProjectMeansNoMerge() {
         let a = taskFact(1, text: "Send the seed deck", person: "Ravi")
-        let b = taskFact(2, text: "Send the seed deck", person: "Meera")
+        let b = taskFact(2, text: "Send the seed deck", person: "Meera", task: "b")
         #expect(!TaskMerge.isSame(a, b, folder: { _ in "" }, notSame: []))
     }
 
@@ -62,10 +63,17 @@ func taskFact(
         #expect(TaskMerge.isSimilar("Send the seed deck", "seed deck send please"))
     }
 
+    @Test func twoItemsFromTheSameFeedNeverMerge() {
+        let first = taskFact(1, text: "Fix login timeout !1", person: "Asha", source: .gitlab, task: "gitlab.todos")
+        let second = taskFact(2, text: "Fix login timeout !2", person: "Asha", source: .gitlab, task: "gitlab.todos")
+        #expect(!TaskMerge.isSame(first, second, folder: { _ in "" }, notSame: []))
+    }
+
     @Test func mergingIsTransitive() {
         let a = taskFact(1, text: "send seed deck", person: "Ravi", eta: "2026-09-22")
-        let b = taskFact(2, text: "send seed deck tonight", person: "Ravi", project: "Acme", eta: "2026-09-23")
-        let c = taskFact(3, text: "seed deck tonight final version", project: "acme", eta: "2026-09-24")
+        let b = taskFact(
+            2, text: "send seed deck tonight", person: "Ravi", project: "Acme", eta: "2026-09-23", task: "b")
+        let c = taskFact(3, text: "seed deck tonight final version", project: "acme", eta: "2026-09-24", task: "c")
         #expect(!TaskMerge.isSame(a, c, folder: { _ in "" }, notSame: []))
         #expect(ids(TaskMerge.groups([a, b, c], folder: { _ in "" }, notSame: [])) == [[1, 2, 3]])
     }

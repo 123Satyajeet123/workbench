@@ -80,7 +80,7 @@ import Testing
     @Test func theSameTaskFromTwoSourcesIsOneRowWithBothSources() {
         let list = make([
             taskFact(1, text: "Send Ravi the seed deck", person: "Ravi", eta: eta(0)),
-            taskFact(2, text: "send the seed deck to Ravi", person: "Ravi", eta: eta(1), source: .mail),
+            taskFact(2, text: "send the seed deck to Ravi", person: "Ravi", eta: eta(1), source: .mail, task: "mail"),
         ])
         let row = try? #require(list.sections.first?.rows.first)
         #expect(list.sections.map(\.bucket) == [.today])
@@ -90,7 +90,9 @@ import Testing
     @Test func aMergedRowWithAClosedMemberSaysWhereItClosed() {
         let list = make([
             taskFact(1, text: "Send Ravi the seed deck", person: "Ravi", eta: eta(0)),
-            closed(taskFact(2, text: "Send Ravi the seed deck", person: "Ravi", eta: eta(0), source: .gitlab)),
+            closed(
+                taskFact(
+                    2, text: "Send Ravi the seed deck", person: "Ravi", eta: eta(0), source: .gitlab, task: "gitlab")),
         ])
         let row = list.sections.first?.rows.first
         #expect(row?.open.compactMap(\.id) == [1] && row?.closed.compactMap(\.id) == [2])
@@ -102,7 +104,9 @@ import Testing
         snoozed.hiding = .snoozed(until: today.adding(days: 2).start)
         let list = make([
             snoozed,
-            closed(taskFact(2, text: "Send Ravi the seed deck", person: "Ravi", eta: eta(0), source: .gitlab)),
+            closed(
+                taskFact(
+                    2, text: "Send Ravi the seed deck", person: "Ravi", eta: eta(0), source: .gitlab, task: "gitlab")),
         ])
         #expect(list.isEmpty)
     }
