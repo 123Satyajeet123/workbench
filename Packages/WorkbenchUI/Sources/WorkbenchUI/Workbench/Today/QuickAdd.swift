@@ -40,6 +40,7 @@ struct TaskEditSheet: View {
     @State private var due = Date()
     @State private var hasTime = false
     @State private var time = Date()
+    @State private var start: ItemEdit?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.l) {
@@ -69,14 +70,25 @@ struct TaskEditSheet: View {
     }
 
     private func fill() {
-        guard let item = row.open.first else { return }
-        text = model.title(of: item)
+        text = model.title(of: row.lead)
         due = Self.noon(of: row.due?.start ?? Date())
         hasDue = row.due != nil
-        if let start = item.startsAt {
+        if let starts = row.startsAt {
             hasTime = true
-            time = start
+            time = starts
         }
+        start = ItemEdit(text: model.title(of: row.lead), due: row.due, at: row.startsAt.map(Self.clock))
+    }
+
+    static func clock(_ time: Date) -> String {
+        let parts = Calendar.current.dateComponents([.hour, .minute], from: time)
+        return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
+    }
+
+    private var current: ItemEdit {
+        ItemEdit(
+            text: text, due: hasDue ? WorkDay(containing: Self.noon(of: due)) : nil,
+            at: hasTime ? Self.clock(time) : nil)
     }
 
     static func noon(of date: Date) -> Date {
@@ -84,9 +96,12 @@ struct TaskEditSheet: View {
     }
 
     private func save() {
-        let parts = Calendar.current.dateComponents([.hour, .minute], from: time)
-        let at = hasTime ? String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0) : nil
-        model.edit(row, to: ItemEdit(text: text, due: hasDue ? WorkDay(containing: Self.noon(of: due)) : nil, at: at))
+        let edit = current
+        var changing: Set<String> = []
+        if edit.text != start?.text { changing.insert("text") }
+        if edit.due != start?.due { changing.insert("eta") }
+        if edit.at != start?.at { changing.insert("at") }
+        if !changing.isEmpty { model.edit(row, to: edit, changing: changing) }
         dismiss()
     }
 }

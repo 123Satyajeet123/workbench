@@ -85,6 +85,18 @@ import WorkbenchCore
         #expect(outcomes == ["resolved", "done"])
     }
 
+    @Test func editingOnlyTheWordingOfAMergedRowKeepsEachCopysTime() async throws {
+        let day = try await setup(sample: false)
+        try await addRelay(to: day)
+        let single = try #require(day.model.rows.first)
+        day.model.edit(single, to: ItemEdit(text: "", due: nil, at: "10:00"), changing: ["at"])
+        try await addMergeRequest(titled: "Waiting on the API keys", reviewer: "Neel", to: day)
+        let row = try #require(day.model.rows.first { $0.open.count == 2 })
+        day.model.edit(row, to: ItemEdit(text: "Get the API keys from Neel", due: nil, at: nil), changing: ["text"])
+        let relay = try #require(day.model.row(containing: single.id)?.open.first { $0.id == single.id })
+        #expect(relay["at"] == "10:00" && relay["text"] == "Get the API keys from Neel")
+    }
+
     @Test func notSameSplitsARowAndStaysSplitAfterRelaunch() async throws {
         let day = try await setup(sample: false)
         let row = try await mixedRow(day)

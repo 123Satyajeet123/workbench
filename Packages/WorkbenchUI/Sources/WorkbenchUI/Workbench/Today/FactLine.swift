@@ -20,7 +20,7 @@ struct FactLine: View {
         self.row = row
     }
 
-    private var item: Item { items[0] }
+    private var item: Item { row?.lead ?? items[0] }
 
     @State private var isOpen = false
     @State private var chat: [ChatLine]?
@@ -61,13 +61,15 @@ struct FactLine: View {
             people.append(person)
         }
         var parts = [people.formatted(.list(type: .and)), item["project"]].filter { !$0.isEmpty }
-        let time = item.startsAt.map { ", \($0.formatted(date: .omitted, time: .shortened))" } ?? ""
-        if let due = item.dueDay {
+        let startsAt = row.map(\.startsAt) ?? item.startsAt
+        let time = startsAt.map { ", \($0.formatted(date: .omitted, time: .shortened))" } ?? ""
+        if let due = row.map(\.due) ?? item.dueDay {
             parts.append("due \(due.start.formatted(.dateTime.weekday(.abbreviated).day().month()))\(time)")
-        } else if let start = item.startsAt {
+        } else if let start = startsAt {
             parts.append("at \(start.formatted(date: .omitted, time: .shortened))")
         }
         if !item["reason"].isEmpty { parts.append(item["reason"]) }
+        if let row { parts.append(row.sources.joined(separator: ", ")) }
         return parts.joined(separator: " · ")
     }
 

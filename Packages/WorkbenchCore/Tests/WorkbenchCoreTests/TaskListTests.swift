@@ -84,6 +84,26 @@ import Testing
         #expect(list.sections.map(\.bucket) == [.thisWeek] && list.sections.first?.rows.first?.reason == .due)
     }
 
+    @Test func aMergedRowLeadsWithTheNewestWordingAndTheEarliestDueAndTime() throws {
+        var mail = taskFact(
+            2, text: "send the seed deck to Ravi", person: "Ravi", eta: eta(0), source: .mail, task: "mail")
+        mail.fields["at"] = "10:00"
+        let list = make([taskFact(1, text: "Send Ravi the seed deck", person: "Ravi", eta: eta(1)), mail])
+        let row = try #require(list.sections.first?.rows.first)
+        #expect(row.lead.id == 2 && row.due == today)
+        #expect(row.startsAt == mail.startsAt && row.startsAt != nil)
+    }
+
+    @Test func aMergedRowLeadsWithYourEditOverNewerWording() throws {
+        var edited = taskFact(1, text: "Send Ravi the final deck", person: "Ravi", eta: eta(0))
+        edited.fields["edited"] = "text"
+        let list = make([
+            edited,
+            taskFact(2, text: "send the seed deck to Ravi", person: "Ravi", eta: eta(0), source: .mail, task: "mail"),
+        ])
+        #expect(try #require(list.sections.first?.rows.first).lead.id == 1)
+    }
+
     @Test func theSameTaskFromTwoSourcesIsOneRowWithBothSources() {
         let list = make([
             taskFact(1, text: "Send Ravi the seed deck", person: "Ravi", eta: eta(0)),

@@ -380,9 +380,16 @@ final class TodayModel {
         return added
     }
 
-    func edit(_ row: TaskRow, to edit: ItemEdit) {
+    func edit(_ row: TaskRow, to edit: ItemEdit, changing fields: Set<String>) {
         problems.attempt("save the edit", clearing: true) {
-            for id in row.open.compactMap(\.id) { try store.edit(item: id, to: edit) }
+            for item in row.open {
+                guard let id = item.id else { continue }
+                let change = ItemEdit(
+                    text: fields.contains("text") ? edit.text : title(of: item),
+                    due: fields.contains("eta") ? edit.due : item.dueDay,
+                    at: fields.contains("at") ? edit.at : item["at"].cleaned)
+                try store.edit(item: id, to: change)
+            }
         }
         reloadMachines()
         refresh()

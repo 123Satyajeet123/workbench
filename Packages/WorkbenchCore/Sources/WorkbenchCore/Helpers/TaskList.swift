@@ -27,6 +27,13 @@ public struct TaskRow: Identifiable, Equatable, Sendable {
 
     public var id: Int64 { (open + closed).compactMap(\.id).min() ?? 0 }
     public var due: WorkDay? { open.compactMap(\.dueDay).min() }
+    public var lead: Item {
+        let edited = open.filter { !$0.editedFields.isEmpty }
+        return (edited.isEmpty ? open : edited).max { $0.start < $1.start } ?? open[0]
+    }
+    public var startsAt: Date? {
+        open.filter { $0.dueDay == due }.compactMap(\.startsAt).min()
+    }
     public var sources: [String] {
         var names: [String] = []
         for name in (open + closed).map(TaskLists.sourceName) where !names.contains(name) { names.append(name) }
