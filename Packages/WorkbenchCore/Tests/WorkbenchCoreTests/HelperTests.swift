@@ -130,6 +130,19 @@ private func read(
         try store.queries.items(of: spec.task, day: day, scope: spec == .team ? "team" : "")
     }
 
+    @Test func reReadingADayKeepsAnItemYouEdited() async throws {
+        let store = try makeStore()
+        try await save(
+            [entry("Asha", cite: 11, quote: "login"), entry("Asha", cite: 11, quote: "payments")], into: store)
+        let first = try items(store)
+        let edited = try #require(first[0].id)
+        try store.edit(item: edited, to: ItemEdit(text: "Ship login", due: day.adding(days: 1), at: nil))
+        try await save([], into: store)
+        let kept = try items(store)
+        #expect(kept.compactMap(\.id) == [edited])
+        #expect(kept.first?["text"] == "Ship login")
+    }
+
     @Test func aNewReadingReplacesWhatIsUnmarkedKeepsWhatIsMarkedAndDoesNotRepeatIt() async throws {
         let store = try makeStore()
         try await save(

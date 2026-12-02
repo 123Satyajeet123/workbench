@@ -14,7 +14,8 @@ extension Store {
                 try db.execute(
                     sql: """
                         DELETE FROM item WHERE id IN (
-                            SELECT id FROM item_mark WHERE task = ? AND day = ? AND scope = ? AND state = 'proposed')
+                            SELECT id FROM item_mark WHERE task = ? AND day = ? AND scope = ? AND state = 'proposed'
+                                AND json_extract(fields, '$.edited') IS NULL)
                         """,
                     arguments: [spec.task, day.description, scope])
             }
