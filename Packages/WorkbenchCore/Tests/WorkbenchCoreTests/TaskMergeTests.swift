@@ -69,6 +69,22 @@ func taskFact(
         #expect(!TaskMerge.isSame(first, second, folder: { _ in "" }, notSame: []))
     }
 
+    @Test func twoItemsFromTheSameFeedStayApartEvenThroughAThirdItem() {
+        let first = taskFact(1, text: "Fix login timeout", person: "Asha", source: .gitlab, task: "gitlab.todos")
+        let chat = taskFact(2, text: "Fix login timeout", person: "Asha")
+        let second = taskFact(3, text: "Fix login timeout", person: "Asha", source: .gitlab, task: "gitlab.todos")
+        #expect(ids(TaskMerge.groups([first, chat, second], folder: { _ in "" }, notSame: [])) == [[1, 2], [3]])
+    }
+
+    @Test func aClosedItemJoinsOneRowButNeverBridgesTwo() {
+        let a = taskFact(1, text: "send seed deck", person: "Ravi", eta: "2026-09-22")
+        var b = taskFact(
+            2, text: "send seed deck tonight", person: "Ravi", project: "Acme", eta: "2026-09-23", task: "b")
+        b.closed = Item.Closed(outcome: "done", quote: nil, at: t0)
+        let c = taskFact(3, text: "seed deck tonight final version", project: "acme", eta: "2026-09-24", task: "c")
+        #expect(ids(TaskMerge.groups([a, b, c], folder: { _ in "" }, notSame: [])) == [[1, 2], [3]])
+    }
+
     @Test func mergingIsTransitive() {
         let a = taskFact(1, text: "send seed deck", person: "Ravi", eta: "2026-09-22")
         let b = taskFact(

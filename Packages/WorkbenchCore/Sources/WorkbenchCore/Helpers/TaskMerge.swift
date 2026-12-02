@@ -46,26 +46,35 @@ public enum TaskMerge {
     }
 
     public static func groups(_ items: [Item], folder: (Item) -> String, notSame: Set<ItemPair>) -> [[Item]] {
-        var parent = Array(items.indices)
-        func root(_ index: Int) -> Int {
-            var index = index
-            while parent[index] != index { index = parent[index] }
-            return index
+        func same(_ a: Item, _ b: Item) -> Bool { isSame(a, b, folder: folder, notSame: notSame) }
+        var groups: [[Item]] = []
+        for item in items where item.closed == nil {
+            let joining = groups.indices.filter { index in groups[index].contains { same($0, item) } }
+            var merged = [item]
+            var tasks: Set<String> = [item.task]
+            var taken: [Int] = []
+            for index in joining where tasks.isDisjoint(with: groups[index].map(\.task)) {
+                merged += groups[index]
+                tasks.formUnion(groups[index].map(\.task))
+                taken.append(index)
+            }
+            guard let first = taken.first else {
+                groups.append(merged)
+                continue
+            }
+            groups[first] = merged
+            for index in taken.dropFirst().reversed() { groups.remove(at: index) }
         }
-        for i in items.indices {
-            for j in items.indices where j > i && isSame(items[i], items[j], folder: folder, notSame: notSame) {
-                let (first, second) = (root(i), root(j))
-                if first != second { parent[max(first, second)] = min(first, second) }
+        for item in items where item.closed != nil {
+            if let index = groups.firstIndex(where: { group in
+                !group.contains { $0.task == item.task } && group.contains { same($0, item) }
+            }) {
+                groups[index].append(item)
+            } else {
+                groups.append([item])
             }
         }
-        var order: [Int] = []
-        var members: [Int: [Item]] = [:]
-        for index in items.indices {
-            let group = root(index)
-            if members[group] == nil { order.append(group) }
-            members[group, default: []].append(items[index])
-        }
-        return order.map { members[$0]!.sorted { ($0.id ?? 0) < ($1.id ?? 0) } }
+        return groups.map { $0.sorted { ($0.id ?? 0) < ($1.id ?? 0) } }
     }
 
     static func text(_ item: Item) -> String { item["text"].cleaned ?? item.quote }
