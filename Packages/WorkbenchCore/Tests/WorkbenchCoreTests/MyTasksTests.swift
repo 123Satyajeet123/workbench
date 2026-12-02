@@ -31,6 +31,28 @@ import Testing
         #expect(QuickTask.parse(input, now: t0) == QuickTask(text: text, due: today.adding(days: days), at: at))
     }
 
+    @Test(arguments: [
+        "pay what is due", "figure out what's next", "sign off on", "send 2 decks to Ravi", "make 2 decisions",
+        "review 3 marketing plans", "send 3 novels to Neel", "Sun Pharma follow up", "sat with Asha on pricing",
+    ])
+    func ordinaryWordsAreNeverReadAsDates(input: String) {
+        #expect(QuickTask.parse(input, now: t0) == QuickTask(text: input, due: nil, at: nil))
+    }
+
+    @Test func punctuationNextToADayOrTimeIsIgnored() {
+        let tomorrow = today.adding(days: 1)
+        #expect(
+            QuickTask.parse("call Ravi tomorrow, 5pm", now: t0)
+                == QuickTask(text: "call Ravi", due: tomorrow, at: "17:00"))
+        #expect(QuickTask.parse("call Ravi tomorrow.", now: t0) == QuickTask(text: "call Ravi", due: tomorrow, at: nil))
+    }
+
+    @Test func aNumberBeforeAWordDoesNotHideALaterDay() {
+        #expect(
+            QuickTask.parse("decide 2 vendors by friday", now: t0)
+                == QuickTask(text: "decide 2 vendors", due: today.adding(days: 4), at: nil))
+    }
+
     @Test func wordsThatOnlyLookLikeDatesStayInTheText() {
         #expect(QuickTask.parse("update may release notes", now: t0).text == "update may release notes")
     }

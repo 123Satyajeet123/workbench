@@ -25,18 +25,29 @@ public struct QuickTask: Equatable, Sendable {
         let at = takeTime(from: &words)
         var due = takeDay(from: &words, today: today, now: now, calendar: calendar)
         if due == nil, at != nil { due = today }
-        while let last = words.last, linkers.contains(last.lowercased()) { words.removeLast() }
         return QuickTask(text: words.joined(separator: " "), due: due, at: at)
     }
 
     private static let linkers: Set<String> = ["at", "on", "by", "due", "this", "next"]
-    private static let weekdays = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"]
-    private static let months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+    private static let weekdays: [Int: Set<String>] = [
+        0: ["sunday"], 1: ["monday", "mon"], 2: ["tuesday", "tue", "tues"], 3: ["wednesday", "wed"],
+        4: ["thursday", "thu", "thur", "thurs"], 5: ["friday", "fri"], 6: ["saturday"],
+    ]
+    private static let months: [Set<String>] = [
+        ["january", "jan"], ["february", "feb"], ["march", "mar"], ["april", "apr"], ["may"], ["june", "jun"],
+        ["july", "jul"], ["august", "aug"], ["september", "sep", "sept"], ["october", "oct"], ["november", "nov"],
+        ["december", "dec"],
+    ]
+
+    private static func word(_ words: [String], _ index: Int) -> String {
+        guard words.indices.contains(index) else { return "" }
+        return words[index].lowercased().trimmingCharacters(in: .punctuationCharacters)
+    }
 
     private static func takeTime(from words: inout [String]) -> String? {
         for index in words.indices {
-            let word = words[index].lowercased()
-            let next = index + 1 < words.count ? words[index + 1].lowercased() : ""
+            let word = word(words, index)
+            let next = Self.word(words, index + 1)
             if let time = time(word, suffix: nil) {
                 remove(index...index, linkerBefore: index, from: &words)
                 return time
@@ -72,9 +83,9 @@ public struct QuickTask: Equatable, Sendable {
         -> WorkDay?
     {
         for index in words.indices {
-            let word = words[index].lowercased()
-            let next = index + 1 < words.count ? words[index + 1].lowercased() : ""
-            let afterNext = index + 2 < words.count ? words[index + 2].lowercased() : ""
+            let word = word(words, index)
+            let next = Self.word(words, index + 1)
+            let afterNext = Self.word(words, index + 2)
             if ["today", "tonight"].contains(word) {
                 remove(index...index, linkerBefore: index, from: &words)
                 return today
@@ -83,7 +94,7 @@ public struct QuickTask: Equatable, Sendable {
                 remove(index...index, linkerBefore: index, from: &words)
                 return today.adding(days: 1)
             }
-            if let weekday = weekdays.firstIndex(where: { $0 == word || $0.prefix(3) == word }) {
+            if let weekday = weekdays.first(where: { $0.value.contains(word) })?.key {
                 let current = calendar.component(.weekday, from: today.start) - 1
                 let ahead = (weekday - current + 7) % 7
                 remove(index...index, linkerBefore: index, from: &words)
@@ -110,8 +121,7 @@ public struct QuickTask: Equatable, Sendable {
     }
 
     private static func month(_ word: String) -> Int? {
-        guard word.count >= 3 else { return nil }
-        return months.firstIndex { word.hasPrefix($0) && $0.hasPrefix(String(word.prefix(3))) }.map { $0 + 1 }
+        months.firstIndex { $0.contains(word) }.map { $0 + 1 }
     }
 
     private static func date(day: Int, month: Int, today: WorkDay, calendar: Calendar) -> WorkDay? {
@@ -128,7 +138,7 @@ public struct QuickTask: Equatable, Sendable {
 
     private static func remove(_ range: ClosedRange<Int>, linkerBefore index: Int, from words: inout [String]) {
         words.removeSubrange(range)
-        if index > 0, linkers.contains(words[index - 1].lowercased()) { words.remove(at: index - 1) }
+        if index > 0, linkers.contains(word(words, index - 1)) { words.remove(at: index - 1) }
     }
 }
 
