@@ -77,6 +77,13 @@ import Testing
         #expect(list.sections.first?.rows.first?.reason == .due)
     }
 
+    @Test func aFyiFactYouGaveAFutureDueDayStaysInTheList() {
+        var moved = taskFact(1, text: "Release goes out", person: "Raj", eta: eta(2), asks: "")
+        moved.fields["edited"] = "eta"
+        let list = make([moved])
+        #expect(list.sections.map(\.bucket) == [.thisWeek] && list.sections.first?.rows.first?.reason == .due)
+    }
+
     @Test func theSameTaskFromTwoSourcesIsOneRowWithBothSources() {
         let list = make([
             taskFact(1, text: "Send Ravi the seed deck", person: "Ravi", eta: eta(0)),
