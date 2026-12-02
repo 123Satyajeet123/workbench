@@ -26,16 +26,17 @@ struct TodayScope: Identifiable {
     var id: String
     var name: String
     var isPaused = false
-    var needs: [Need] = []
+    var tasks = TaskList()
     var team: [SummaryRow] = []
     var unsummarized: [FactGroup] = []
     var projects: [SummaryRow] = []
     var people: [FactGroup] = []
     var projectGroups: [FactGroup] = []
 
-    var needGroups: [[Need]] { TodayModel.bundles(needs, key: { TodayModel.copyKey($0.item) }) }
+    var rows: [TaskRow] { tasks.sections.flatMap(\.rows) }
+    var listed: Set<Int64> { Set((rows + tasks.waiting).flatMap { $0.open.compactMap(\.id) }) }
 
-    var isEmpty: Bool { needs.isEmpty && team.isEmpty && unsummarized.isEmpty && projects.isEmpty }
+    var isEmpty: Bool { tasks.isEmpty && team.isEmpty && unsummarized.isEmpty && projects.isEmpty }
 }
 
 struct SummaryRow: Identifiable {
@@ -87,13 +88,20 @@ final class TodayModel {
         crew.onItemsChanged { [weak self] in self?.refresh() }
     }
 
-    var needs: [Need] { all.needs }
+    var tasks: TaskList { all.tasks }
+    var rows: [TaskRow] { all.rows }
+    var listed: Set<Int64> { all.listed }
     var team: [SummaryRow] { all.team }
     var unsummarized: [FactGroup] { all.unsummarized }
     var projects: [SummaryRow] { all.projects }
     var people: [FactGroup] { all.people }
     var projectGroups: [FactGroup] { all.projectGroups }
-    var needGroups: [[Need]] { all.needGroups }
+    static let notSameKey = StateKey<[ItemPair]>.json("mochi.notSame")
+    static let closedWindow = 7
+
+    func row(containing id: Int64) -> TaskRow? {
+        (all.rows + all.tasks.waiting).first { $0.open.contains { $0.id == id } }
+    }
 
     func scope(_ id: String) -> TodayScope? { id.isEmpty ? all : scopes.first { $0.id == id } }
 
@@ -141,11 +149,7 @@ final class TodayModel {
         today = WorkDay(containing: now)
         let dealActions = try store.queries.openDealActions()
         callFollowUps = try recentCallFollowUps(now: now)
-        let assigned = dealActions + callFollowUps.filter { $0.closed == nil }
-        let gitlab = try
-            (store.queries.openItems(of: GitLabTodos.task, lifecycle: GitLabTodos.lifecycle)
-            + store.queries.openItems(of: GitLabMergeRequests.task, lifecycle: GitLabMergeRequests.lifecycle))
-            .filter { $0.isListed(at: now) }
+        let assigned = dealActions + callFollowUps + (try store.queries.openMyTasks()) + (try gitlabItems(now: now))
         let spec = factMachines.first?.spec
         let since = today.adding(days: 1 - Self.days)
         var facts: [String: [Item]] = [:]
@@ -157,10 +161,38 @@ final class TodayModel {
         let sentinel = crew.sentinel
         let findings = try sentinel.map { try store.queries.items(of: $0.spec.task, on: today) } ?? []
         let lens = Lens(spec: spec, facts: facts, now: now)
+        let notSame = Set((try? Self.notSameKey.load(from: store)) ?? [])
+        let known = Set(crew.folders.map(\.id))
+        let place = { [crew] (item: Item) -> String in Self.folderKey(of: item, crew: crew, known: known) }
+        let merging = Merging(folder: place, notSame: notSame)
         all = try scope(
-            id: "", name: "All", keepers: crew.factKeepers, findings: findings, assigned: assigned + gitlab, lens)
-        scopes = try folderScopes(sentinel: sentinel, findings: findings, assigned: assigned, gitlab: gitlab, lens)
+            id: "", name: "All", keepers: crew.factKeepers, findings: findings, assigned: assigned, lens, merging)
+        scopes = try folderScopes(sentinel: sentinel, findings: findings, assigned: assigned, lens, merging)
         buildMeetingCards()
+    }
+
+    private struct Merging {
+        var folder: (Item) -> String
+        var notSame: Set<ItemPair>
+    }
+
+    private func gitlabItems(now: Date) throws -> [Item] {
+        let since = now.addingTimeInterval(-Double(Self.closedWindow) * 86_400)
+        return try [GitLabTodos.task, GitLabMergeRequests.task].flatMap { task in
+            try store.queries.openItems(
+                of: task,
+                lifecycle: GitLabTodos.task == task
+                    ? GitLabTodos.lifecycle : GitLabMergeRequests.lifecycle)
+                + store.queries.closedItems(of: task, from: since, to: now.addingTimeInterval(1))
+        }
+    }
+
+    static func folderKey(of item: Item, crew: Crew, known: Set<String>) -> String {
+        if item.source == .gitlab || item.task == MyTasks.task {
+            let folder = item[MyTasks.folderField]
+            return known.contains(folder) ? folder : ""
+        }
+        return crew.helper(task: item.task).flatMap(crew.folder(of:))?.id ?? ""
     }
 
     private struct Lens {
@@ -170,7 +202,7 @@ final class TodayModel {
     }
 
     private func folderScopes(
-        sentinel: HelperModel?, findings: [Item], assigned: [Item], gitlab: [Item], _ lens: Lens
+        sentinel: HelperModel?, findings: [Item], assigned: [Item], _ lens: Lens, _ merging: Merging
     ) throws
         -> [TodayScope]
     {
@@ -178,7 +210,6 @@ final class TodayModel {
         let places =
             crew.folders.map { (id: $0.id, name: $0.name, folder: Optional($0)) }
             + [(id: FolderKey.unsorted, name: "Not in a folder", folder: nil)]
-        let known = Set(crew.folders.map(\.id))
         let watched = sentinel.flatMap { sentinel in
             crew.folder(of: sentinel) ?? sentinel.spec.follows.flatMap(crew.helper(task:)).flatMap(crew.folder(of:))
         }
@@ -187,20 +218,21 @@ final class TodayModel {
             var scope = try scope(
                 id: place.id, name: place.name, keepers: keepers,
                 findings: sentinel != nil && watched?.id == place.folder?.id ? findings : [],
-                assigned: place.folder == nil
-                    ? assigned + gitlab.filter { !known.contains($0[GitLabTodos.folderField]) }
-                    : gitlab.filter { $0[GitLabTodos.folderField] == place.id }, lens)
+                assigned: assigned.filter { merging.folder($0) == (place.folder?.id ?? "") }, lens, merging)
             scope.isPaused = place.folder?.isPaused == true
             return place.folder == nil && keepers.isEmpty && scope.isEmpty ? nil : scope
         }
     }
 
     private func scope(
-        id: String, name: String, keepers: [HelperModel], findings: [Item], assigned: [Item], _ lens: Lens
+        id: String, name: String, keepers: [HelperModel], findings: [Item], assigned: [Item], _ lens: Lens,
+        _ merging: Merging
     ) throws -> TodayScope {
         let facts = keepers.flatMap { lens.facts[$0.spec.task] ?? [] }
         var scope = TodayScope(id: id, name: name)
-        scope.needs = Needs.pick(facts: facts + assigned, findings: findings, today: today, now: lens.now)
+        scope.tasks = TaskLists.make(
+            facts + assigned, findings: findings, today: today, now: lens.now, folder: merging.folder,
+            notSame: merging.notSame)
         guard let spec = lens.spec else { return scope }
         let lifecycle = spec.lifecycleOrNone
         let listed = facts.filter { $0.isListed(at: lens.now) }
@@ -328,12 +360,55 @@ final class TodayModel {
     }
 
     func title(of item: Item) -> String {
-        if [CallAction.task, GitLabTodos.task, GitLabMergeRequests.task].contains(item.task) { return item["text"] }
+        if [CallAction.task, GitLabTodos.task, GitLabMergeRequests.task, MyTasks.task].contains(item.task) {
+            return item["text"]
+        }
         let field = crew.helper(task: item.task)?.spec.title
         return field.map { item[$0] } ?? item.quote
     }
 
     func dismissUndo() { undoable = nil }
+
+    @discardableResult
+    func addTask(_ input: String, folder: String?) -> Bool {
+        let task = QuickTask.parse(input, now: store.clock())
+        var added = false
+        problems.attempt("add that task", clearing: true) { added = try store.addTask(task, folder: folder) != nil }
+        refresh()
+        return added
+    }
+
+    func edit(_ row: TaskRow, to edit: ItemEdit) {
+        problems.attempt("save the edit", clearing: true) {
+            for id in row.open.compactMap(\.id) { try store.edit(item: id, to: edit) }
+        }
+        reloadMachines()
+        refresh()
+    }
+
+    func delete(_ item: Item) {
+        guard item.task == MyTasks.task, let id = item.id else { return }
+        problems.attempt("delete that task", clearing: true) { try store.deleteTask(id) }
+        refresh()
+    }
+
+    func move(_ item: Item, toFolder folder: String?) {
+        guard item.task == MyTasks.task, let id = item.id else { return }
+        problems.attempt("move that task", clearing: true) { try store.moveTask(id, toFolder: folder) }
+        refresh()
+    }
+
+    func notSame(_ item: Item, in row: TaskRow) {
+        guard let id = item.id else { return }
+        let others = (row.open + row.closed).compactMap(\.id).filter { $0 != id }
+        problems.attempt("split that task", clearing: true) {
+            let saved = (try Self.notSameKey.load(from: store)) ?? []
+            try Self.notSameKey.save(Array(Set(saved + others.map { ItemPair(id, $0) })), to: store)
+        }
+        refresh()
+    }
+
+    func markRowDone(_ row: TaskRow) { perform(.done, on: row.open, text: "Done") }
 
     private func plan(for choice: FactChoice, _ items: [Item]) -> [ItemAction: [Int64]] {
         let ids = items.compactMap(\.id)
@@ -352,7 +427,10 @@ final class TodayModel {
         plan.merge(DealAction.lifecycle.closing(items.filter { $0.task == DealAction.task })) { $0 + $1 }
         plan.merge(CallAction.lifecycle.closing(items.filter { $0.task == CallAction.task })) { $0 + $1 }
         plan.merge(GitLabTodos.lifecycle.closing(items.filter { $0.source == .gitlab })) { $0 + $1 }
-        let assigned: Set<String> = [DealAction.task, CallAction.task, GitLabTodos.task, GitLabMergeRequests.task]
+        plan.merge(MyTasks.lifecycle.closing(items.filter { $0.task == MyTasks.task })) { $0 + $1 }
+        let assigned: Set<String> = [
+            DealAction.task, CallAction.task, GitLabTodos.task, GitLabMergeRequests.task, MyTasks.task,
+        ]
         let findings = items.filter { !tasks.contains($0.task) && !assigned.contains($0.task) && $0.closed == nil }
             .compactMap(\.id)
         if !findings.isEmpty { plan[.done(outcome: "handled")] = findings }

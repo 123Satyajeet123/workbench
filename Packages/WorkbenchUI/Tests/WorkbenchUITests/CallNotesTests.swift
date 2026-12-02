@@ -86,11 +86,13 @@ private let summaryReply = #"""
         await notes.start()
 
         #expect(today.callFollowUps.map(today.title(of:)) == ["Send the deck"], "words nobody said stay off Today")
-        #expect(today.needs.first?.reason == .promised && today.needs.first?.item.task == CallAction.task)
+        #expect(today.rows.first?.reason == .promised && today.rows.first?.open.first?.task == CallAction.task)
         #expect(ReviewModel(store: store, crew: crew).items.isEmpty, "a call's follow-up is not a machine's finding")
 
         today.perform(.done, on: today.callFollowUps, text: "Done")
-        #expect(today.isDone(today.callFollowUps) && !today.needs.contains { $0.item.task == CallAction.task })
+        #expect(
+            today.isDone(today.callFollowUps)
+                && !today.rows.contains { $0.open.contains { $0.task == CallAction.task } })
     }
 
     @Test func aCallIsNamedAfterItsCalendarMeetingAndItsOneGuestNamesThem() async throws {

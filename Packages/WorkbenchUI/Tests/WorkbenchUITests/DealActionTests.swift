@@ -19,10 +19,10 @@ import WorkbenchCore
         #expect(fixture.deals.digests[deal.id]?.action?.id == open[0].id)
 
         let today = TodayModel(store: fixture.store, crew: fixture.crew)
-        let need = try #require(today.needs.first { $0.item.task == DealAction.task })
-        #expect(need.reason == .asks && today.title(of: need.item) == "Get the cap table from the founder")
+        let need = try #require(today.rows.first { $0.open[0].task == DealAction.task })
+        #expect(need.reason == .asks && today.title(of: need.open[0]) == "Get the cap table from the founder")
 
-        today.perform(.done, on: [need.item], text: "Done")
+        today.perform(.done, on: need.open, text: "Done")
         fixture.deals.refresh()
         #expect(try fixture.store.queries.openDealActions().isEmpty)
         #expect(try fixture.store.queries.dealActions(of: deal.id).first?.closed?.outcome == "done")

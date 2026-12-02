@@ -70,19 +70,19 @@ private final class FakeGitLab: Sendable {
         }
         #expect(count == 2)
 
-        let needs = try #require(day.today.scope(hizen.id)?.needs)
-        #expect(needs.map { day.today.title(of: $0.item) } == ["Fix login timeout !1", "Fix login timeout !2"])
-        #expect(needs.allSatisfy { $0.reason == .asks && $0.item["reason"] == "Review requested" })
-        #expect(day.today.scopes.first { $0.name == "Navabrava" }?.needs.isEmpty == true)
-        #expect(day.today.needs.count == 2)
+        let rows = try #require(day.today.scope(hizen.id)?.rows)
+        #expect(rows.map { day.today.title(of: $0.open[0]) } == ["Fix login timeout !1", "Fix login timeout !2"])
+        #expect(rows.allSatisfy { $0.reason == .asks && $0.open[0]["reason"] == "Review requested" })
+        #expect(day.today.scopes.first { $0.name == "Navabrava" }?.tasks.isEmpty == true)
+        #expect(day.today.rows.count == 2)
 
         day.server.todos.withLock { $0 = [2] }
         await day.gitlab.sync()
-        #expect(day.today.scope(hizen.id)?.needs.map { day.today.title(of: $0.item) } == ["Fix login timeout !2"])
+        #expect(day.today.scope(hizen.id)?.rows.map { day.today.title(of: $0.open[0]) } == ["Fix login timeout !2"])
 
-        day.today.perform(.done, on: [try #require(day.today.needs.first?.item)], text: "Done")
+        day.today.perform(.done, on: try #require(day.today.rows.first?.open), text: "Done")
         await day.gitlab.sync()
-        #expect(day.today.needs.isEmpty, "done in Mochi stays done")
+        #expect(day.today.tasks.isEmpty, "done in Mochi stays done")
     }
 
     @Test func yourMergeRequestWaitsOnReviewersThenAsksYouAndClosesWhenMerged() async throws {
@@ -92,18 +92,18 @@ private final class FakeGitLab: Sendable {
         let hizen = try #require(day.crew.createFolder(named: "Hizen"))
         try await day.gitlab.connect(hizen, host: "git.hizen.example", token: "good")
         #expect(day.gitlab.status[hizen.id].map { if case .synced(0, 1, _) = $0 { true } else { false } } == true)
-        let waiting = try #require(day.today.scope(hizen.id)?.needs.first)
-        #expect(day.today.title(of: waiting.item) == "Add retries !7" && waiting.reason == .waiting)
-        #expect(waiting.item["reason"] == "Waiting for approval" && waiting.item["person"] == "Asha Rao")
+        let waiting = try #require(day.today.scope(hizen.id)?.tasks.waiting.first)
+        #expect(day.today.title(of: waiting.open[0]) == "Add retries !7" && waiting.reason == .waiting)
+        #expect(waiting.open[0]["reason"] == "Waiting for approval" && waiting.open[0]["person"] == "Asha Rao")
 
         day.server.mergeRequests.withLock { $0 = [(7, "opened", "mergeable")] }
         await day.gitlab.sync()
-        let ready = try #require(day.today.scope(hizen.id)?.needs.first)
-        #expect(ready.reason == .asks && ready.item["reason"] == "Ready to merge")
+        let ready = try #require(day.today.scope(hizen.id)?.rows.first)
+        #expect(ready.reason == .asks && ready.open[0]["reason"] == "Ready to merge")
 
         day.server.mergeRequests.withLock { $0 = [(7, "merged", "not_open")] }
         await day.gitlab.sync()
-        #expect(day.today.scope(hizen.id)?.needs.isEmpty == true)
+        #expect(day.today.scope(hizen.id)?.tasks.isEmpty == true)
     }
 
     @Test func aBadTokenSavesNothingAndSwitchedOffSaysSo() async throws {

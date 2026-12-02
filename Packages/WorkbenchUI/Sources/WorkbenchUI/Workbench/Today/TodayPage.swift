@@ -50,15 +50,19 @@ struct TodayBody: View {
     }
 
     @ViewBuilder private func needsYou(_ scope: TodayScope) -> some View {
-        if !scope.needs.isEmpty {
-            let groups = scope.needGroups
-            TodaySection("Needs you", count: groups.count) {
-                ForEach(groups, id: \.first?.id) { group in
-                    FactLine(
-                        items: group.map(\.item), model: model, flag: label(group[0].reason),
-                        flagTone: tone(group[0].reason)
-                    )
-                    .transition(.opacity)
+        ForEach(scope.tasks.sections, id: \.bucket) { section in
+            TodaySection(section.bucket.title, count: section.rows.count) {
+                ForEach(section.rows) { row in
+                    FactLine(items: row.open, model: model, flag: label(row.reason), flagTone: tone(row.reason))
+                        .transition(.opacity)
+                }
+            }
+        }
+        if !scope.tasks.waiting.isEmpty {
+            TodaySection("Waiting on others", count: scope.tasks.waiting.count) {
+                ForEach(scope.tasks.waiting) { row in
+                    FactLine(items: row.open, model: model, flag: label(row.reason), flagTone: tone(row.reason))
+                        .transition(.opacity)
                 }
             }
         }
@@ -95,22 +99,23 @@ struct TodayBody: View {
         }
     }
 
-    private func label(_ reason: Need.Reason) -> String {
+    private func label(_ reason: TaskRow.Reason) -> String {
         switch reason {
-        case .act: "Act today"
-        case .watch: "Watch"
+        case .alert: "Alert"
         case .asks: "Asks you"
         case .promised: "You promised"
+        case .due: "Due"
+        case .yours: "Yours"
         case .waiting: "Waiting"
-        case .due(let day): day < model.today ? "Overdue" : "Due today"
+        case .watch: "Watch"
         }
     }
 
-    private func tone(_ reason: Need.Reason) -> Tone {
+    private func tone(_ reason: TaskRow.Reason) -> Tone {
         switch reason {
-        case .act: .bad
-        case .watch, .asks, .promised, .due: .attention
-        case .waiting: .neutral
+        case .alert: .bad
+        case .asks, .promised, .due, .watch: .attention
+        case .yours, .waiting: .neutral
         }
     }
 }

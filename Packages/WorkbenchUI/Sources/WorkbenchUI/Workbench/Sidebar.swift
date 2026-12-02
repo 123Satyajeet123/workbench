@@ -258,7 +258,7 @@ struct Sidebar: View {
 
     private func count(of page: SidebarSelection) -> Int {
         switch page {
-        case .mochi: today.needGroups.count + (review.question == nil ? 0 : 1)
+        case .mochi: today.tasks.dueNowCount + (review.question == nil ? 0 : 1)
         default: 0
         }
     }

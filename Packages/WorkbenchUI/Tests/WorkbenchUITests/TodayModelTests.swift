@@ -33,12 +33,65 @@ import WorkbenchCore
         return Setup(store: store, crew: crew, model: TodayModel(store: store, crew: crew), clock: clock)
     }
 
-    @Test func needsYouHoldsTheActFindingThenAsksThenOverdueThenDueToday() async throws {
+    @Test func theSampleDayListsOverdueThenTodayWithTheActFindingFirstAndUndatedAsksLast() async throws {
         let day = try await setup()
-        let today = day.today
-        #expect(day.model.needs.map(\.id) == [8, 2, 3, 6, 1])
-        #expect(
-            day.model.needs.map(\.reason) == [.act, .asks, .asks, .due(today.adding(days: -1)), .due(today)])
+        let sections = day.model.tasks.sections
+        #expect(sections.map(\.bucket) == [.overdue, .today, .noDate])
+        #expect(sections.map { $0.rows.map(\.id) } == [[6], [8, 1], [2, 3]])
+        #expect(sections.map { $0.rows.map(\.reason) } == [[.due], [.alert, .due], [.asks, .asks]])
+        #expect(day.model.tasks.dueNowCount == 3)
+    }
+
+    @Test func anAddedTaskShowsUnderTodayAndDoneClosesIt() async throws {
+        let day = try await setup()
+        #expect(day.model.addTask("call Ravi 5pm", folder: nil))
+        let row = try #require(
+            day.model.tasks.sections.first { $0.bucket == .today }?.rows.first { $0.reason == .yours })
+        #expect(day.model.title(of: row.open[0]) == "call Ravi" && row.open[0]["at"] == "17:00")
+        day.model.markRowDone(row)
+        #expect(try day.store.queries.openMyTasks().isEmpty && !day.model.listed.contains(row.id))
+        day.model.undo()
+        #expect(day.model.listed.contains(row.id))
+    }
+
+    private func addMergeRequest(titled title: String, reviewer: String, to day: Setup) async throws {
+        try day.store.savePolicy(
+            CapturePolicy(switches: [.telegram: true, .gitlab: true], allowList: [.telegram: ["group"]]))
+        try day.store.syncGitLabMergeRequests(
+            [
+                GitLabMergeEntry(
+                    reference: "hizen/app!1", title: title, project: "hizen/app",
+                    url: "https://git.hizen.example/hizen/app/-/merge_requests/1", status: "Ready to merge",
+                    isYourMove: true, end: nil, reviewers: [reviewer], updatedAt: noon)
+            ], folder: "", grant: try await day.store.grant(for: .gitlab, at: noon))
+        day.model.refresh()
+    }
+
+    private func mixedRow(_ day: Setup) async throws -> TaskRow {
+        try await addRelay(to: day)
+        try await addMergeRequest(titled: "Waiting on the API keys", reviewer: "Neel", to: day)
+        let row = try #require(day.model.rows.first { $0.open.count == 2 })
+        #expect(row.sources == ["Telegram", "GitLab"])
+        return row
+    }
+
+    @Test func doneOnARowMixingAFactAndAGitLabItemClosesEachUnderItsOwnLifecycle() async throws {
+        let day = try await setup(sample: false)
+        let row = try await mixedRow(day)
+        day.model.markRowDone(row)
+        let outcomes = try row.open.map { item in
+            try day.store.queries.items(of: item.task, since: day.today).first { $0.id == item.id }?.closed?.outcome
+        }
+        #expect(outcomes == ["resolved", "done"])
+    }
+
+    @Test func notSameSplitsARowAndStaysSplitAfterRelaunch() async throws {
+        let day = try await setup(sample: false)
+        let row = try await mixedRow(day)
+        day.model.notSame(row.open[1], in: row)
+        #expect(day.model.rows.allSatisfy { $0.open.count == 1 } && day.model.rows.count == 2)
+        let again = TodayModel(store: day.store, crew: day.crew)
+        #expect(again.rows.allSatisfy { $0.open.count == 1 } && again.rows.count == 2)
     }
 
     @Test func teamAndProjectsHaveOneLinePerScopeAndProjectsCountTheirOpenFacts() async throws {
@@ -75,7 +128,7 @@ import WorkbenchCore
 
         let neel = try #require(day.model.people.first { $0.name == "Neel" })
         #expect(day.model.people.contains { $0.name == "Asha" })
-        #expect(day.model.needs.contains { $0.id == neel.open.first?.id })
+        #expect(day.model.listed.contains(try #require(neel.open.first?.id)))
         day.model.perform(.done, on: neel.open, text: "Done")
         #expect(try day.store.queries.items(of: relay.task, on: day.today).first?.closed?.outcome == "resolved")
     }
@@ -97,10 +150,10 @@ import WorkbenchCore
         #expect(
             second.projectGroups.map(\.name) == ["Payments"] && first.projectGroups.contains { $0.name == "Payments" })
         #expect(first.team.map(\.subject) == ["Asha", "Meera", "Raj"] && second.team.isEmpty)
-        #expect(second.needs.map(\.reason) == [.asks])
-        #expect(first.needs.first?.reason == .act, "the checker's findings follow Pip into its folder")
+        #expect(second.rows.map(\.reason) == [.asks])
+        #expect(first.rows.contains { $0.reason == .alert }, "the checker's findings follow Pip into its folder")
         #expect(Set(day.model.people.map(\.name)) == ["Asha", "Meera", "Neel", "Raj"])
-        #expect(Set(first.needs.map(\.id) + second.needs.map(\.id)) == Set(day.model.needs.map(\.id)))
+        #expect(first.listed.union(second.listed) == day.model.listed)
     }
 
     @Test func machinesOutsideAnyFolderAreListedLast() async throws {
@@ -128,14 +181,14 @@ import WorkbenchCore
         try await TodaySample.populate(store: day.store, crew: day.crew)
         #expect(day.model.isEmpty, "nothing tells Today yet")
         day.pip.itemsChanged()
-        #expect(!day.model.isEmpty && day.model.needs.count == 5)
+        #expect(!day.model.isEmpty && day.model.listed.count == 5)
     }
 
     @Test func doneClosesABlockerAsResolvedAndItLeavesNeedsYouButStaysInItsGroup() async throws {
         let day = try await setup()
         day.model.perform(.done, on: [try day.fact(2)], text: "Done")
         #expect(try day.fact(2).closed?.outcome == "resolved")
-        #expect(!day.model.needs.contains { $0.id == 2 })
+        #expect(!day.model.listed.contains(2))
         let asha = try #require(day.model.people.first { $0.name == "Asha" })
         #expect(!asha.open.contains { $0.id == 2 } && asha.rest.contains { $0.id == 2 })
     }
@@ -148,14 +201,14 @@ import WorkbenchCore
         #expect(day.model.isDone([try day.fact(2)]))
         day.model.reopen([try day.fact(2)])
         #expect(try day.fact(2).closed == nil && !day.model.isDone([try day.fact(2)]))
-        #expect(day.model.needs.contains { $0.id == 2 } && day.model.undoable == nil)
+        #expect(day.model.listed.contains(2) && day.model.undoable == nil)
     }
 
     @Test func anUpdateThatAsksNothingHasNoTickButAFindingDoes() async throws {
         let day = try await setup()
         let finished = try day.fact(4)
         #expect(finished["kind"] == "done" && !day.model.isClosable(finished) && !day.model.isDone([finished]))
-        #expect(day.model.isClosable(try #require(day.model.needs.first { $0.id == 8 }).item))
+        #expect(day.model.isClosable(try #require(day.model.row(containing: 8)?.open.first)))
     }
 
     @Test func rightConfirmsAFactAndLeavesItWhereItIs() async throws {
@@ -163,7 +216,7 @@ import WorkbenchCore
         day.model.perform(.right, on: [try day.fact(2)], text: "Marked right")
         let marked = try day.fact(2)
         #expect(marked.state == .confirmed && marked.closed == nil)
-        #expect(day.model.needs.contains { $0.id == 2 })
+        #expect(day.model.listed.contains(2))
     }
 
     @Test func mochiAsksTheRandomQuestionAndAnAnswerMarksIt() async throws {
@@ -194,17 +247,17 @@ import WorkbenchCore
     @Test func undoReopensWhatDoneClosed() async throws {
         let day = try await setup()
         day.model.perform(.done, on: [try day.fact(3)], text: "Done")
-        #expect(!day.model.needs.contains { $0.id == 3 } && day.model.undoable != nil)
+        #expect(!day.model.listed.contains(3) && day.model.undoable != nil)
         day.model.undo()
-        #expect(day.model.needs.contains { $0.id == 3 } && day.model.undoable == nil)
+        #expect(day.model.listed.contains(3) && day.model.undoable == nil)
         #expect(try day.fact(3).closed == nil)
     }
 
     @Test func doneOnAFindingClosesItAsHandled() async throws {
         let day = try await setup()
-        let finding = try #require(day.model.needs.first { $0.id == 8 }).item
+        let finding = try #require(day.model.row(containing: 8)?.open.first)
         day.model.perform(.done, on: [finding], text: "Done")
-        #expect(!day.model.needs.contains { $0.id == 8 })
+        #expect(!day.model.listed.contains(8))
         #expect(
             try day.store.queries.items(of: finding.task, on: day.today).first?.closed?.outcome == "handled")
     }
@@ -216,7 +269,7 @@ import WorkbenchCore
         #expect(!day.model.team.contains { $0.subject == "Meera" })
         #expect(!day.model.people.contains { $0.name == "Meera" })
         #expect(!day.model.projects.contains { $0.subject == "Hiring" })
-        #expect(!day.model.needs.contains { $0.id == 6 })
+        #expect(!day.model.listed.contains(6))
     }
 
     @Test func aHiddenFactStaysOnItsMachinesPageShownAsHidden() async throws {
@@ -230,7 +283,7 @@ import WorkbenchCore
         let day = try await setup()
         day.model.perform(.wrong, on: [try day.fact(3)], text: "Hidden")
         #expect(try day.fact(3).state == .rejected)
-        #expect(!day.model.needs.contains { $0.id == 3 })
+        #expect(!day.model.listed.contains(3))
         #expect(!(day.model.people.first { $0.name == "Raj" }?.open.contains { $0.id == 3 } ?? false))
     }
 
@@ -238,13 +291,13 @@ import WorkbenchCore
         let day = try await setup()
         let until = day.today.adding(days: 2)
         day.model.perform(.snooze(until: until), on: [try day.fact(2)], text: "Snoozed")
-        #expect(!day.model.needs.contains { $0.id == 2 })
+        #expect(!day.model.listed.contains(2))
         day.clock.set(until.start.addingTimeInterval(-60))
         day.model.refresh()
-        #expect(!day.model.needs.contains { $0.id == 2 })
+        #expect(!day.model.listed.contains(2))
         day.clock.set(until.start)
         day.model.refresh()
-        #expect(day.model.needs.contains { $0.id == 2 })
+        #expect(day.model.listed.contains(2))
     }
 
     @Test func undoingAnActionOnASummaryLineBringsTheLineBack() async throws {
