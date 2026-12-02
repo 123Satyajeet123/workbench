@@ -6,16 +6,18 @@ struct FactLine: View {
     let model: TodayModel
     var flag: String?
     var flagTone: Tone = .attention
+    var row: TaskRow?
 
     init(item: Item, model: TodayModel, flag: String? = nil, flagTone: Tone = .attention) {
         self.init(items: [item], model: model, flag: flag, flagTone: flagTone)
     }
 
-    init(items: [Item], model: TodayModel, flag: String? = nil, flagTone: Tone = .attention) {
+    init(items: [Item], model: TodayModel, flag: String? = nil, flagTone: Tone = .attention, row: TaskRow? = nil) {
         self.items = items
         self.model = model
         self.flag = flag
         self.flagTone = flagTone
+        self.row = row
     }
 
     private var item: Item { items[0] }
@@ -44,7 +46,7 @@ struct FactLine: View {
                 .buttonStyle(.plain)
                 .accessibilityHint("Shows the message it came from")
                 Spacer(minLength: Space.m)
-                FactActions(items: items, summary: model.title(of: item), model: model)
+                FactActions(items: items, summary: model.title(of: item), model: model, row: row)
             }
             if isOpen { source }
         }

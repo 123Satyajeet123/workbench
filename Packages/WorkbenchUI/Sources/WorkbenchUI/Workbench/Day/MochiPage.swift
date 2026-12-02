@@ -16,6 +16,7 @@ struct MochiPage: View {
             BriefCard()
             QuestionCard()
             FolderPicker(shown: $shown)
+            QuickAdd(shown: shown)
             TodayBody(model: today, brief: nil, shown: shown)
         }
         .onAppear(perform: today.refresh)

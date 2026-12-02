@@ -99,6 +99,8 @@ final class TodayModel {
     static let notSameKey = StateKey<[ItemPair]>.json("mochi.notSame")
     static let closedWindow = 7
 
+    var folders: [Folder] { crew.folders }
+
     func row(containing id: Int64) -> TaskRow? {
         (all.rows + all.tasks.waiting).first { $0.open.contains { $0.id == id } }
     }

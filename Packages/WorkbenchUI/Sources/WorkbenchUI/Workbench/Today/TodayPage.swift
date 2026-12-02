@@ -15,24 +15,13 @@ struct TodayBody: View {
                 Label("Mochi is summarizing…", systemImage: "sparkles").textStyle(.callout).foregroundStyle(.supporting)
             }
             if model.isEmpty { Text("Nothing for today yet.").foregroundStyle(.supporting) }
-            if model.scopes.isEmpty {
-                needsYou(model.all)
-                meetings
-                fromCalls
-                projects(model.all)
-                team(model.all)
-            } else if !shown.isEmpty, let scope = model.scope(shown) {
+            if !shown.isEmpty, let scope = model.scope(shown) {
                 folder(scope)
             } else {
                 meetings
-                fromCalls
-                ForEach(model.scopes) { scope in
-                    VStack(alignment: .leading, spacing: Space.l) {
-                        FolderHeading(scope: scope)
-                        folder(scope)
-                    }
-                    .padding(.top, Space.s)
-                }
+                TaskListSection(tasks: model.all.tasks, model: model)
+                team(model.all)
+                projects(model.all)
             }
             if let brief { YesterdayBrief(brief: brief) }
         }
@@ -43,28 +32,9 @@ struct TodayBody: View {
         if scope.isEmpty {
             Text("Nothing in \(scope.name) yet.").foregroundStyle(.supporting)
         } else {
-            needsYou(scope)
-            projects(scope)
+            TaskListSection(tasks: scope.tasks, model: model)
             team(scope)
-        }
-    }
-
-    @ViewBuilder private func needsYou(_ scope: TodayScope) -> some View {
-        ForEach(scope.tasks.sections, id: \.bucket) { section in
-            TodaySection(section.bucket.title, count: section.rows.count) {
-                ForEach(section.rows) { row in
-                    FactLine(items: row.open, model: model, flag: label(row.reason), flagTone: tone(row.reason))
-                        .transition(.opacity)
-                }
-            }
-        }
-        if !scope.tasks.waiting.isEmpty {
-            TodaySection("Waiting on others", count: scope.tasks.waiting.count) {
-                ForEach(scope.tasks.waiting) { row in
-                    FactLine(items: row.open, model: model, flag: label(row.reason), flagTone: tone(row.reason))
-                        .transition(.opacity)
-                }
-            }
+            projects(scope)
         }
     }
 
@@ -72,14 +42,6 @@ struct TodayBody: View {
         if model.meetings.offersMeetings { MeetingsOffer(model: model) }
         if let refusal = model.meetings.refusal { PermissionNotice(message: refusal, pane: .calendars) }
         if !model.meetingCards.isEmpty { MeetingsSection(model: model) }
-    }
-
-    @ViewBuilder private var fromCalls: some View {
-        if !model.callFollowUps.isEmpty {
-            TodaySection("From calls", count: model.callFollowUps.filter { $0.closed == nil }.count) {
-                ForEach(model.callFollowUps) { FactLine(item: $0, model: model).transition(.opacity) }
-            }
-        }
     }
 
     @ViewBuilder private func team(_ scope: TodayScope) -> some View {
@@ -96,26 +58,6 @@ struct TodayBody: View {
             TodaySection("Projects") {
                 ForEach(scope.projects) { SummaryLineRow(row: $0, model: model, showsOpenCount: true) }
             }
-        }
-    }
-
-    private func label(_ reason: TaskRow.Reason) -> String {
-        switch reason {
-        case .alert: "Alert"
-        case .asks: "Asks you"
-        case .promised: "You promised"
-        case .due: "Due"
-        case .yours: "Yours"
-        case .waiting: "Waiting"
-        case .watch: "Watch"
-        }
-    }
-
-    private func tone(_ reason: TaskRow.Reason) -> Tone {
-        switch reason {
-        case .alert: .bad
-        case .asks, .promised, .due, .watch: .attention
-        case .yours, .waiting: .neutral
         }
     }
 }

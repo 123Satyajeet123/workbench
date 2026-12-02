@@ -1,0 +1,92 @@
+import SwiftUI
+import WorkbenchCore
+
+struct QuickAdd: View {
+    let shown: String
+    @Environment(TodayModel.self) private var today
+    @Environment(Navigation.self) private var navigation
+    @State private var text = ""
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        HStack(spacing: Space.s) {
+            Image(systemName: "plus.circle").foregroundStyle(.supporting)
+            TextField("Add a task", text: $text, prompt: Text("Add a task…  such as “call Ravi tomorrow 5pm”"))
+                .textFieldStyle(.plain).focused($isFocused).onSubmit(add)
+        }
+        .onChange(of: navigation.focusesQuickAdd, initial: true) { _, wants in
+            guard wants else { return }
+            isFocused = true
+            navigation.focusesQuickAdd = false
+        }
+    }
+
+    private func add() {
+        guard text.cleaned != nil else { return }
+        if today.addTask(text, folder: Self.folder(for: shown, among: Set(today.scopes.map(\.id)))) { text = "" }
+    }
+
+    static func folder(for shown: String, among scopes: Set<String>) -> String? {
+        shown.isEmpty || shown == FolderKey.unsorted || !scopes.contains(shown) ? nil : shown
+    }
+}
+
+struct TaskEditSheet: View {
+    let row: TaskRow
+    let model: TodayModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+    @State private var hasDue = false
+    @State private var due = Date()
+    @State private var hasTime = false
+    @State private var time = Date()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.l) {
+            Text("Edit task").textStyle(.title2, weight: .bold)
+            TextField("Task", text: $text).textFieldStyle(.roundedBorder)
+            HStack {
+                Toggle("Due", isOn: $hasDue)
+                if hasDue { DatePicker("Due", selection: $due, displayedComponents: .date).labelsHidden() }
+            }
+            HStack {
+                Toggle("At", isOn: $hasTime)
+                if hasTime { DatePicker("At", selection: $time, displayedComponents: .hourAndMinute).labelsHidden() }
+            }
+            if row.open.count > 1 {
+                Text("This changes all \(row.open.count) copies of the task.").foregroundStyle(.supporting)
+            }
+            HStack {
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Save", action: save).buttonStyle(.primary).keyboardShortcut(.defaultAction)
+                    .disabled(text.cleaned == nil)
+            }
+        }
+        .padding(Space.l)
+        .frame(width: 420)
+        .onAppear(perform: fill)
+    }
+
+    private func fill() {
+        guard let item = row.open.first else { return }
+        text = model.title(of: item)
+        due = Self.noon(of: row.due?.start ?? Date())
+        hasDue = row.due != nil
+        if let start = item.startsAt {
+            hasTime = true
+            time = start
+        }
+    }
+
+    static func noon(of date: Date) -> Date {
+        Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: date) ?? date
+    }
+
+    private func save() {
+        let parts = Calendar.current.dateComponents([.hour, .minute], from: time)
+        let at = hasTime ? String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0) : nil
+        model.edit(row, to: ItemEdit(text: text, due: hasDue ? WorkDay(containing: Self.noon(of: due)) : nil, at: at))
+        dismiss()
+    }
+}

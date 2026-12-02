@@ -33,7 +33,10 @@ public struct WorkbenchApp: App {
         }
         .commands {
             ZoomCommands()
-            if case .ready(let session) = appDelegate.launch { SettingsCommand(navigation: session.navigation) }
+            if case .ready(let session) = appDelegate.launch {
+                SettingsCommand(navigation: session.navigation)
+                NewTaskCommand(navigation: session.navigation)
+            }
         }
         .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentSize)
@@ -85,6 +88,21 @@ extension View {
             .environment(session.gitlab)
             .environment(session.playback)
             .environment(session.navigation)
+    }
+}
+
+private struct NewTaskCommand: Commands {
+    let navigation: Navigation
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            Button("New Task") {
+                navigation.addTask()
+                openWindow(id: WorkbenchApp.mainWindowID)
+            }
+            .keyboardShortcut("n")
+        }
     }
 }
 

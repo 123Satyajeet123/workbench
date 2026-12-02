@@ -6,6 +6,8 @@ struct FactActions: View {
     let items: [Item]
     let summary: String
     let model: TodayModel
+    var row: TaskRow?
+    @State private var isEditing = false
 
     var body: some View {
         HStack(spacing: Space.xs) {
@@ -35,14 +37,28 @@ struct FactActions: View {
                         Button(snooze.title) { act(.snooze(until: model.today.adding(days: snooze.days)), "Snoozed") }
                     }
                 }
-                Button("Right", systemImage: "hand.thumbsup") { act(.right, "Marked right") }
-                Button("Not relevant", systemImage: "eye.slash") { act(.notRelevant, "Hidden as not relevant") }
-                Button("Wrong", systemImage: "xmark.circle") { act(.wrong, "Hidden as wrong") }
+                if row != nil { Button("Edit…", systemImage: "pencil") { isEditing = true } }
+                if let mine = items.first, mine.task == MyTasks.task {
+                    Menu("Move to folder", systemImage: "folder") {
+                        Button("No folder") { model.move(mine, toFolder: nil) }
+                        ForEach(model.folders) { folder in
+                            Button(folder.name) { model.move(mine, toFolder: folder.id) }
+                        }
+                    }
+                    Button("Delete", systemImage: "trash", role: .destructive) { model.delete(mine) }
+                } else {
+                    Button("Right", systemImage: "hand.thumbsup") { act(.right, "Marked right") }
+                    Button("Not relevant", systemImage: "eye.slash") { act(.notRelevant, "Hidden as not relevant") }
+                    Button("Wrong", systemImage: "xmark.circle") { act(.wrong, "Hidden as wrong") }
+                }
             }
             .menuIndicator(.hidden)
             .buttonStyle(.borderless)
         }
         .labelStyle(.iconOnly).buttonStyle(.ghost).fixedSize()
+        .sheet(isPresented: $isEditing) {
+            if let row { TaskEditSheet(row: row, model: model) }
+        }
     }
 
     private static let snoozes: [(title: String, days: Int)] = [
