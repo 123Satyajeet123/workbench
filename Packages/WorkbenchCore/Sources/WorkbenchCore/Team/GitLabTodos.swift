@@ -35,6 +35,17 @@ public enum GitLabTodos {
     static let quoteLimit = 500
 
     static func scope(_ folder: String, _ id: Int64) -> String { "\(folder):\(id)" }
+
+    static func target(_ entry: GitLabEntry, folder: String) -> String {
+        target(url: entry.url, scope: scope(folder, entry.id))
+    }
+
+    static func target(_ item: Item) -> String { target(url: item["url"], scope: item.scope) }
+
+    private static func target(url: String, scope: String) -> String {
+        let page = url.prefix { $0 != "#" }
+        return page.isEmpty ? scope : String(page)
+    }
 }
 
 extension Store {
@@ -47,18 +58,31 @@ extension Store {
         let open = try queries.openItems(of: GitLabTodos.task, lifecycle: GitLabTodos.lifecycle).filter {
             $0[GitLabTodos.folderField] == folder
         }
-        let known = Set(
-            try writer.read { db in
-                try String.fetchAll(db, sql: "SELECT scope FROM item WHERE task = ?", arguments: [GitLabTodos.task])
-            })
-        let fresh = entries.filter { !known.contains(GitLabTodos.scope(folder, $0.id)) }
+        let items = try writer.read { db in
+            try db.fetch(
+                "item", "SELECT \(Queries.itemColumns) FROM \(Queries.itemRows) WHERE task = ?", [GitLabTodos.task],
+                as: Item.init(row:))
+        }
+        let known = Set(items.map(\.scope))
+        var dealtWith: [String: Date] = [:]
+        for item in items where item[GitLabTodos.folderField] == folder {
+            let target = GitLabTodos.target(item)
+            dealtWith[target] = max(dealtWith[target] ?? .distantPast, item.closed?.at ?? .distantFuture)
+        }
+        var fresh: [GitLabEntry] = []
+        for entry in entries where !known.contains(GitLabTodos.scope(folder, entry.id)) {
+            let target = GitLabTodos.target(entry, folder: folder)
+            guard entry.createdAt > dealtWith[target, default: .distantPast] else { continue }
+            fresh.append(entry)
+            dealtWith[target] = .distantFuture
+        }
         let run =
             try fresh.isEmpty
             ? nil
             : startGitLabRun(
                 GitLabTodos.task,
                 input: fresh.map { "\($0.reason): \($0.title) \($0.reference) — \($0.author), \($0.project)" })
-        let pending = Set(entries.map { GitLabTodos.scope(folder, $0.id) })
+        let pending = Set(entries.map { GitLabTodos.target($0, folder: folder) })
         return try writer.write { db in
             for entry in fresh {
                 let fields = [
@@ -74,9 +98,13 @@ extension Store {
                     span: (entry.createdAt, entry.createdAt), fields: fields, quote: quote, at: now)
             }
             var closed = 0
-            for item in open where !pending.contains(item.scope) {
+            var kept: Set<String> = []
+            for item in open.sorted(by: { ($0.id ?? 0) < ($1.id ?? 0) }) {
                 guard let id = item.id else { continue }
-                try addEvent(db, item: id, kind: "close", outcome: "done", at: now)
+                let target = GitLabTodos.target(item)
+                if pending.contains(target), kept.insert(target).inserted { continue }
+                try addEvent(
+                    db, item: id, kind: "close", outcome: pending.contains(target) ? "dropped" : "done", at: now)
                 closed += 1
             }
             return (fresh.count, closed)

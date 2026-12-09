@@ -8,12 +8,14 @@ import WorkbenchCore
 
 private let gitlabOn = CapturePolicy(switches: [.gitlab: true])
 
-private func todo(_ id: Int, action: String, type: String = "MergeRequest", iid: Int = 42) -> String {
+private func todo(
+    _ id: Int, action: String, type: String = "MergeRequest", iid: Int = 42, targetState: String = "opened"
+) -> String {
     #"""
     {"id":\#(id),"action_name":"\#(action)","target_type":"\#(type)","state":"pending","body":"Can you review the timeout fix?",
      "created_at":"2026-11-30T05:30:12.225Z","target_url":"https://git.hizen.example/app/-/merge_requests/\#(iid)",
      "project":{"name":"app","name_with_namespace":"Hizen / app"},"author":{"name":"Asha Rao","username":"asha"},
-     "target":{"iid":\#(iid),"title":"Fix login timeout"}}
+     "target":{"iid":\#(iid),"title":"Fix login timeout","state":"\#(targetState)"}}
     """#
 }
 
@@ -59,6 +61,16 @@ struct GitLabReaderTests {
         #expect(
             asked.first?.hasPrefix("https://git.hizen.example/api/v4/todos?state=pending&per_page=100&page=1") == true)
         #expect(asked.count == 2)
+    }
+
+    @Test func aToDoOnAMergedOrClosedTargetIsNotPending() async throws {
+        let server = FakeServer([
+            "[\(todo(1, action: "review_requested", targetState: "merged")),"
+                + "\(todo(2, action: "mentioned", type: "Issue", iid: 7, targetState: "closed")),"
+                + "\(todo(3, action: "assigned", iid: 8))]"
+        ])
+        let client = GitLabClient(host: "git.hizen.example", token: "secret", fetch: server.fetch)
+        #expect(try await client.todos(policy: gitlabOn).map(\.id) == [3])
     }
 
     @Test func connectingNamesTheUserAndABadTokenSaysSo() async throws {

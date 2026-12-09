@@ -43,6 +43,7 @@ public typealias GitLabFetch = @Sendable (URL, String, CapturePolicy) async thro
 
 public struct GitLabClient: Sendable {
     static let pageLimit = 5
+    static let finished: Set<String> = ["closed", "merged"]
 
     let server: String?
     let token: String
@@ -97,7 +98,8 @@ public struct GitLabClient: Sendable {
     static func todos(in data: Data) throws -> [GitLabTodo] {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
-        return try decoder.decode([Raw].self, from: data).map { raw in
+        let pending = try decoder.decode([Raw].self, from: data).filter { !finished.contains($0.target?.state ?? "") }
+        return pending.map { raw in
             let iid = raw.target?.iid.map { raw.targetType == "Issue" ? "#\($0)" : "!\($0)" } ?? ""
             return GitLabTodo(
                 id: raw.id, action: raw.actionName, targetType: raw.targetType ?? "",
@@ -127,6 +129,7 @@ public struct GitLabClient: Sendable {
         struct Target: Decodable {
             var iid: Int?
             var title: String?
+            var state: String?
         }
 
         var id: Int64
