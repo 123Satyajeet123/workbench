@@ -8,7 +8,7 @@ struct PromptHashTests {
     }
 
     @Test func aPromptKeepsItsHashSoTheTrustItEarnedStays() throws {
-        #expect(try hash(Briefer.self) == "224c9d5c6e03fac5e261f70a7d5a22b2af53a84098bd767ad2e5445566757dd0")
+        #expect(try hash(Briefer.self) == "07f6254c0b1a20aa5032ff5f5b4a857b59a7c9bface38201626a2614d446134e")
         #expect(try hash(Asker.self) == "f9f1b8580c7b66c819beb7e1bec2dc0af9d72ef124896878a89bbb785d7babcd")
         #expect(try hash(Drafter.self) == "da7ac701fed90cd1089c38389a992c3ae5ae76b0fe7d718379caa9a7b6cde413")
         #expect(try hash(Mochi.self) == "bc0221fc57dc722fca88dcf5ab86c2f600e92cd75e259dc7028f892416398b82")

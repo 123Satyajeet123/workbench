@@ -26,7 +26,7 @@ struct CallSiteKindTests {
         let sources = [item(1, .whatsapp), item(2, .screen)].map {
             Briefer.Source(machine: "m", fields: ["task"], item: $0)
         }
-        let brief = try #require(try await briefer.brief(sources, day: today))
+        let brief = try #require(try await briefer.brief(open: sources, closed: [], at: t0, key: ""))
         #expect(try kinds(of: brief.run, in: store) == [.whatsapp, .screen])
     }
 

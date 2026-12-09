@@ -26,7 +26,7 @@ import WorkbenchCore
             .init(items: [blocker], dropped: 0, run: run), of: .team, day: yesterday, scope: "",
             grant: try await store.grant(for: .whatsapp, label: "team", at: store.clock()))
         let model = KeyedModel([
-            "Write the morning brief":
+            "Write where things stand now":
                 #"{"headline":"Asha is blocked until the OTA is pushed.","lines":[{"kind":"stuck","basis":"seen","text":"Asha waits for the OTA push.","cites":[@nai aaya@]},{"kind":"next","basis":"inferred","text":"Push the OTA to Asha's device first.","cites":[@nai aaya@]}]}"#
         ])
         let crew = Crew(
@@ -76,7 +76,7 @@ import WorkbenchCore
             .init(items: [done], dropped: 0, run: run), of: .team, day: yesterday, scope: "",
             grant: try await store.grant(for: .whatsapp, label: "team", at: store.clock()))
         let model = KeyedModel([
-            "Write the morning brief":
+            "Write where things stand now":
                 #"{"headline":"A quiet day.","lines":[{"kind":"happened","basis":"seen","text":"Asha shipped.","cites":[@shipped@]}]}"#
         ])
         let crew = Crew(
