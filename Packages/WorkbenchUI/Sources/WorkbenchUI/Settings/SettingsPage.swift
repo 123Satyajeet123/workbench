@@ -1,10 +1,10 @@
 import SwiftUI
 
 enum SettingsSection: String, CaseIterable, Hashable {
-    case general, appearance, notch, notifications, capture, webResearch, startup
+    case general, appearance, notch, notifications, refresh, capture, webResearch, startup
 
     static let groups: [(title: String?, sections: [SettingsSection])] = [
-        (nil, [.general, .appearance, .notch, .notifications]),
+        (nil, [.general, .appearance, .notch, .notifications, .refresh]),
         ("This computer", [.capture, .webResearch, .startup]),
     ]
 
@@ -14,6 +14,7 @@ enum SettingsSection: String, CaseIterable, Hashable {
         case .appearance: "Appearance"
         case .notch: "Notch"
         case .notifications: "Notifications"
+        case .refresh: "Refresh"
         case .capture: "Capture"
         case .webResearch: "Web research"
         case .startup: "App behavior"
@@ -26,6 +27,7 @@ enum SettingsSection: String, CaseIterable, Hashable {
         case .appearance: "paintpalette"
         case .notch: "rectangle.topthird.inset.filled"
         case .notifications: "bell"
+        case .refresh: "arrow.clockwise"
         case .capture: "eye"
         case .webResearch: "globe"
         case .startup: "power"
@@ -133,6 +135,9 @@ struct SettingsItem {
         SettingsItem(title: "When nothing is happening", section: .notch, words: "idle claude plan ring usage"),
         SettingsItem(
             title: "Reminders", section: .notifications, words: "digest morning brief notifications weekly mochi"),
+        SettingsItem(
+            title: "Refresh every", section: .refresh,
+            words: "interval hours read reload update now cost minutes manual"),
         SettingsItem(title: "Open at login", section: .startup, words: "startup login launch start"),
         SettingsItem(
             title: "Capture sources", section: .capture,

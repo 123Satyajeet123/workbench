@@ -17,6 +17,7 @@ struct SettingsSectionView: View {
             case .appearance: appearance
             case .notch: NotchSection()
             case .notifications: RemindersSection()
+            case .refresh: RefreshSection()
             case .capture:
                 sources
                 AutoRecordSection()
