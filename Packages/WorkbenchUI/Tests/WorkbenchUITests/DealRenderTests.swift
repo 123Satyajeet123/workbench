@@ -43,6 +43,7 @@ import WorkbenchCore
         let (fixture, runs, acme) = try await fixture()
         let detail = DealDetail(deal: acme, move: { _, _ in }, close: {}).frame(width: 380)
             .environment(fixture.deals).environment(runs).environment(fixture.makeClaims())
+            .environment(Refresher(store: fixture.store, readers: { [] }, sync: {}, meetings: {}))
         try renderPNG(detail.fixedSize(horizontal: false, vertical: true), named: "deals-detail-timeline", width: 420)
     }
 }

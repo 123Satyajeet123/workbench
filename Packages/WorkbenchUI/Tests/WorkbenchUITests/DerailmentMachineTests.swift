@@ -66,7 +66,7 @@ import WorkbenchCore
         #expect(s.pip.open.map { $0["text"] } == ["Ship the login API"])
         s.sentinel.watch = WatchSchedule(isOn: true)
         s.sentinel.show(WorkDay(containing: s.clock.now))
-        await s.sentinel.readIfDue()
+        await s.sentinel.readOnRefresh()
 
         let input = try #require(s.model.inputs.withLock { $0.last })
         #expect(input.contains("Still open from earlier days:\nF1 ("), "yesterday's commitment is shown by handle")
@@ -79,7 +79,7 @@ import WorkbenchCore
 
         s.clock.set(s.clock.now.addingTimeInterval(3700))
         try addMessage(41, "still nothing", at: s.clock.now, to: s.container)
-        await s.sentinel.readIfDue()
+        await s.sentinel.readOnRefresh()
         #expect(s.model.calls.withLock { $0 } == 3, "Pip once, Sentinel twice")
         #expect(s.sentinel.items.count == 1, "the same reply a second time adds nothing")
         #expect(s.notifier.posted.count == 1, "and tells the founder nothing")
@@ -104,19 +104,19 @@ import WorkbenchCore
         let s = try await setup()
         s.clock.set(noon.addingTimeInterval(2 * 86_400))
         watching(s)
-        await s.sentinel.readIfDue()
+        await s.sentinel.readOnRefresh()
         #expect(s.model.calls.withLock { $0 } == 2, "Pip once, Sentinel once, though nobody wrote")
         let input = try #require(s.model.inputs.withLock { $0.last })
         #expect(input.contains("Work day: \(WorkDay(containing: s.clock.now))") && input.contains("F1 ("))
         #expect(s.sentinel.items.count == 1 && s.sentinel.items.first?["kind"] == "overdue")
 
         s.clock.set(s.clock.now.addingTimeInterval(3700))
-        await s.sentinel.readIfDue()
+        await s.sentinel.readOnRefresh()
         #expect(s.model.calls.withLock { $0 } == 2, "the same quiet day is not read twice")
 
         s.clock.set(noon.addingTimeInterval(3 * 86_400))
         s.sentinel.show(WorkDay(containing: s.clock.now))
-        await s.sentinel.readIfDue()
+        await s.sentinel.readOnRefresh()
         #expect(s.model.calls.withLock { $0 } == 3, "the next quiet day is read again")
     }
 
@@ -125,7 +125,7 @@ import WorkbenchCore
         s.pip.close(try #require(s.pip.open.first), as: "kept")
         s.clock.set(noon.addingTimeInterval(2 * 86_400))
         watching(s)
-        await s.sentinel.readIfDue()
+        await s.sentinel.readOnRefresh()
         #expect(s.model.calls.withLock { $0 } == 1, "only Pip's own first reading ran")
         #expect(s.sentinel.items.isEmpty)
     }

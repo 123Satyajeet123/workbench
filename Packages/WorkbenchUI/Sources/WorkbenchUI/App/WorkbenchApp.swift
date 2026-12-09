@@ -86,6 +86,7 @@ extension View {
             .environment(session.calls)
             .environment(session.callWatcher)
             .environment(session.gitlab)
+            .environment(session.refresher)
             .environment(session.playback)
             .environment(session.navigation)
     }

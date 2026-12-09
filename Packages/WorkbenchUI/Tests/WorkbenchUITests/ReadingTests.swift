@@ -71,27 +71,6 @@ import WorkbenchCore
         #expect(s.model.calls.withLock { $0 } == 1, "the reading itself is one call")
     }
 
-    @Test func readingThroughTheDayAlertsOnlyForNewBlockersAndOnlyInsideItsHours() async throws {
-        let s = try setup(
-            reply:
-                #"{"items":[{"person":"Asha","project":"Login","kind":"blocker","text":"Waiting for keys","eta":"","at":"","asks":"fyi","stance":"said","cite":11,"quote":"login API done"},{"person":"Asha","project":"Login","kind":"done","text":"Login API","eta":"","at":"","asks":"fyi","stance":"said","cite":11,"quote":"login API"}],"closes":[]}"#
-        )
-        s.pip.watch = WatchSchedule(isOn: true)
-        await s.pip.readIfDue()
-        #expect(s.notifier.posted.map(\.body) == ["Asha: Waiting for keys"])
-        await s.pip.readIfDue()
-        #expect(s.model.calls.withLock { $0 } == 1, "not again within the hour")
-
-        s.clock.set(noon.addingTimeInterval(3600))
-        await s.pip.readIfDue()
-        #expect(s.pip.phase == .upToDate && s.notifier.posted.count == 1, "nothing new, no alert")
-
-        s.clock.set(Calendar.current.date(bySettingHour: 23, minute: 0, second: 0, of: noon)!)
-        try addMessage(31, "still blocked", at: s.clock.now, to: s.container)
-        await s.pip.readIfDue()
-        #expect(s.model.calls.withLock { $0 } == 1, "outside the reading hours")
-    }
-
     @Test func aChatMachineReadsOnItsOwnEvenWithNotificationsBlocked() async throws {
         let s = try setup(
             reply:
@@ -99,7 +78,7 @@ import WorkbenchCore
         )
         s.notifier.access = .blocked
         #expect(s.pip.watch.isOn, "nothing saved yet: a chat machine reads every hour")
-        await s.pip.readIfDue()
+        await s.pip.readOnRefresh()
         #expect(s.model.calls.withLock { $0 } == 1 && s.pip.items.count == 1)
         #expect(s.notifier.posted.isEmpty && s.pip.problem == nil, "no alert, and no trouble for it")
     }

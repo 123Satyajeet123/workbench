@@ -179,6 +179,6 @@ extension HelperModel {
 
     func setNudge(on: Bool) async { await schedule.setNudge(on: on) }
     func setWatch(on: Bool) async { await schedule.setWatch(on: on) }
-    func readIfDue() async { await schedule.readIfDue() }
+    func readOnRefresh() async { await schedule.readOnRefresh() }
     func nudgeIfDue() async { await schedule.nudgeIfDue() }
 }

@@ -38,7 +38,6 @@ final class HelperSchedule {
 
     func start() {
         ticker.start(waitingFirst: true) { [weak self] in
-            await self?.readIfDue()
             await self?.nudgeIfDue()
         }
     }
@@ -58,15 +57,10 @@ final class HelperSchedule {
         if on, context.spec.tones.values.contains(.bad) { _ = await context.notifications.isAllowed() }
     }
 
-    func readIfDue() async {
-        let now = context.store.clock()
+    func readOnRefresh() async {
         let spec = context.spec
-        let watchedKey = MachineKey.watched(spec.task)
         guard watch.isOn, context.source.isReady, !context.isPaused, reading.phase != .reading else { return }
-        let lastRead = (try? watchedKey.load(from: context.store)).flatMap { $0 }
-        guard RefreshSettings().isDue(at: now, lastRefreshed: lastRead) else { return }
-        context.problems.attempt("save the reading time") { try watchedKey.save(now, to: context.store) }
-        let today = WorkDay(containing: now)
+        let today = WorkDay(containing: context.store.clock())
         let before = Set(context.items(on: today).compactMap(\.id))
         guard await reading.read(today) else { return }
         let alarming = context.items(on: today).filter { item in

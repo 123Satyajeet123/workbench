@@ -12,8 +12,6 @@ final class GitLabModel {
         case failed(String)
     }
 
-    static let every: Duration = .seconds(300)
-
     private(set) var status: [String: Status] = [:]
     @ObservationIgnored var onChange: () -> Void = {}
 
@@ -23,7 +21,6 @@ final class GitLabModel {
     @ObservationIgnored private let secrets: SecretStore
     @ObservationIgnored private let fetch: GitLabFetch?
     @ObservationIgnored private var tokens: [String: String] = [:]
-    @ObservationIgnored private let ticker = Ticker()
 
     init(
         store: Store, capture: CaptureService, crew: Crew, secrets: SecretStore = KeychainSecrets(),
@@ -37,8 +34,6 @@ final class GitLabModel {
     }
 
     static func secretName(_ folder: Folder) -> String { "gitlab.\(folder.id)" }
-
-    func start() { ticker.start(every: Self.every) { [weak self] in await self?.sync() } }
 
     func connect(_ folder: Folder, host: String, token: String) async throws {
         guard let server = GitLabClient.host(host) else { throw GitLabError.badServer }

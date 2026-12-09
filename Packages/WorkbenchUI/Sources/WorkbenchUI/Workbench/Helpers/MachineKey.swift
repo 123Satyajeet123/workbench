@@ -8,7 +8,6 @@ enum MachineKey {
     static func nudge(_ task: String) -> StateKey<NudgeSchedule> { .json("\(task).nudge") }
     static func nudged(_ task: String) -> StateKey<WorkDay> { .day("\(task).nudged") }
     static func watch(_ task: String) -> StateKey<WatchSchedule> { .json("\(task).watch") }
-    static func watched(_ task: String) -> StateKey<Date> { .moment("\(task).watched") }
     static func lastLine(_ task: String, scope: String, day: WorkDay) -> StateKey<Int64> {
         .text("\(task).read.\(scope).\(day)")
     }

@@ -32,6 +32,7 @@ struct AppSession {
     let calls: CallNotes
     let callWatcher: CallWatcher
     let gitlab: GitLabModel
+    let refresher: Refresher
     let playback = CallPlayback()
     let navigation = Navigation()
 }
@@ -84,6 +85,7 @@ enum AppLaunch {
             calls.onFollowUps = { today.refresh() }
             let gitlab = GitLabModel(store: store, capture: service, crew: crew)
             gitlab.onChange = { today.refresh() }
+            let refresher = Refresher(store: store, crew: crew, gitlab: gitlab, today: today)
             let session = AppSession(
                 store: store, capture: capture, onboarding: onboarding, identity: identity,
                 team: onboarding.teamModel, models: ModelSettings(store: store),
@@ -94,9 +96,9 @@ enum AppLaunch {
                 deals: deals, memory: MemoryModel(store: store, crew: crew, deals: deals),
                 web: web, claims: ClaimsModel(store: store, me: { catalog.me }, web: web),
                 runs: RunsModel(store: store), planUsage: PlanUsage(store: store), calls: calls,
-                callWatcher: callWatcher, gitlab: gitlab)
+                callWatcher: callWatcher, gitlab: gitlab, refresher: refresher)
             service.start()
-            gitlab.start()
+            refresher.start()
             Task { await calls.start() }
             session.reminders.start()
             return .ready(session)

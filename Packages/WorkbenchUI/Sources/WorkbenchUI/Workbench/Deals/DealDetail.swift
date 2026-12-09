@@ -7,6 +7,7 @@ struct DealDetail: View {
     let close: () -> Void
     @Environment(DealsModel.self) private var deals
     @Environment(RunsModel.self) private var runs
+    @Environment(Refresher.self) private var refresher
     @State private var note = ""
 
     private var digest: DealDigest? { deals.digests[deal.id] }
@@ -37,7 +38,8 @@ struct DealDetail: View {
                         Text("Automation").textStyle(.headline)
                         AutomationStripView(
                             rows: AutomationStrip.rows(
-                                for: digest, runs: runs.runs, quality: runs.quality, nextRefresh: nil, now: .now))
+                                for: digest, runs: runs.runs, quality: runs.quality, nextRefresh: refresher.nextRefresh,
+                                now: .now))
                     }
                     Text("Timeline").textStyle(.headline)
                     DealTimeline(entries: digest.story.entries)
