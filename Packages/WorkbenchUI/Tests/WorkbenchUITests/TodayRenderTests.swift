@@ -9,13 +9,15 @@ import WorkbenchCore
 @testable import WorkbenchUI
 
 @Suite struct TodayRenderTests {
-    private func brief() throws -> MorningBrief {
+    private func now() throws -> NowBrief {
         let json = """
-            {"day":"2026-09-20","headline":"Ask Asha for the signing key before the OTA slips.","lines":[
-            {"kind":"ask","basis":"seen","text":"Raj waits on you to pick USD or INR.","cites":[3]},
-            {"kind":"happened","basis":"seen","text":"Asha shipped OTA 4.1.11.","cites":[7]}],"unseen":[],"dropped":0}
+            {"at":"2026-09-20T05:12:00Z","key":"k","headline":"Ask Asha for the signing key before the OTA slips.",
+            "lines":[{"kind":"ask","basis":"seen","text":"Raj waits on you to pick USD or INR.","cites":[3]},
+            {"kind":"happened","basis":"seen","text":"Asha shipped OTA 4.1.11.","cites":[7]}],"dropped":0}
             """
-        return try JSONDecoder().decode(MorningBrief.self, from: Data(json.utf8))
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try decoder.decode(NowBrief.self, from: Data(json.utf8))
     }
 
     private func folder() -> URL {
@@ -43,9 +45,24 @@ import WorkbenchCore
 
     @Test func todayIsDrawnWithItsSectionsInOrder() async throws {
         let model = try await sampleDay()
-        let data = try png(of: TodayFrame(model: model, brief: try brief()))
+        let data = try png(of: TodayFrame(model: model))
         try data.write(to: folder().appending(path: "today-summaries.png"))
         #expect(data.count > 20_000)
+    }
+
+    @Test func theNowCardIsDrawnWithItsHeadlineAndLines() async throws {
+        let store = try scratchStore()
+        try store.seedMachines(MachineTemplate.seeded.map { ($0.spec, $0.name) })
+        let crew = Crew(
+            store: store, capture: try CaptureService(store: store), founder: { "Kabir" }, notifier: FakeNotifier())
+        try MochiModel.nowKey.save(try now(), to: store)
+        let mochi = MochiModel(store: store, crew: crew)
+        let card = NowCard().frame(width: 640).padding(Space.l)
+            .environment(mochi).environment(TodayModel(store: store, crew: crew))
+            .environment(Refresher(store: store, readers: { [] }, sync: {}, meetings: {}))
+        let data = try png(of: card)
+        try data.write(to: folder().appending(path: "now-card.png"))
+        #expect(mochi.now?.lines.count == 2 && data.count > 10_000)
     }
 
     @Test func peopleAndProjectsAreDrawn() async throws {

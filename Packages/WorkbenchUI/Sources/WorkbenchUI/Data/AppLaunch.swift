@@ -86,12 +86,14 @@ enum AppLaunch {
             let gitlab = GitLabModel(store: store, capture: service, crew: crew)
             gitlab.onChange = { today.refresh() }
             let refresher = Refresher(store: store, crew: crew, gitlab: gitlab, today: today)
+            refresher.onRefreshed = { await mochi.updateNow(from: today) }
             let session = AppSession(
                 store: store, capture: capture, onboarding: onboarding, identity: identity,
                 team: onboarding.teamModel, models: ModelSettings(store: store),
                 crew: crew, review: review, mochi: mochi,
                 today: today,
-                reminders: Reminders(store: store, review: review, mochi: mochi, notifications: notifications),
+                reminders: Reminders(
+                    store: store, review: review, mochi: mochi, refresher: refresher, notifications: notifications),
                 catalog: catalog, actions: ActionsModel(store: store, founder: { identity.identity.name }),
                 deals: deals, memory: MemoryModel(store: store, crew: crew, deals: deals),
                 web: web, claims: ClaimsModel(store: store, me: { catalog.me }, web: web),

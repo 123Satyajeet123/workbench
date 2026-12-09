@@ -31,17 +31,27 @@ final class Reminders {
     @ObservationIgnored private let store: Store
     @ObservationIgnored private let review: ReviewModel
     @ObservationIgnored private let mochi: MochiModel
+    @ObservationIgnored private let refresher: Refresher?
     let notifications: Notifications
     @ObservationIgnored private let ticker = Ticker()
 
-    convenience init(store: Store, review: ReviewModel, mochi: MochiModel, notifier: Notifier = SystemNotifier()) {
-        self.init(store: store, review: review, mochi: mochi, notifications: Notifications(notifier: notifier))
+    convenience init(
+        store: Store, review: ReviewModel, mochi: MochiModel, refresher: Refresher? = nil,
+        notifier: Notifier = SystemNotifier()
+    ) {
+        self.init(
+            store: store, review: review, mochi: mochi, refresher: refresher,
+            notifications: Notifications(notifier: notifier))
     }
 
-    init(store: Store, review: ReviewModel, mochi: MochiModel, notifications: Notifications) {
+    init(
+        store: Store, review: ReviewModel, mochi: MochiModel, refresher: Refresher? = nil,
+        notifications: Notifications
+    ) {
         self.store = store
         self.review = review
         self.mochi = mochi
+        self.refresher = refresher
         self.notifications = notifications
         problems.attempt("read the reminders") { settings = try Self.settingsKey.load(from: store) ?? Settings() }
         morningBrief = state(Self.briefSettingKey) ?? false
@@ -79,12 +89,19 @@ final class Reminders {
     func tick() async {
         let now = store.clock()
         let today = WorkDay(containing: now)
-        if morningBrief, Calendar.current.component(.hour, from: now) >= Self.briefHour,
+        let refresh = refresher?.settings ?? RefreshSettings()
+        if morningBrief, Calendar.current.component(.hour, from: now) >= max(Self.briefHour, refresh.fromHour),
             state(Self.briefDayKey) != today
         {
             problems.attempt("save the reminders") { try Self.briefDayKey.save(today, to: store) }
-            if let brief = await mochi.writeBrief(for: today.adding(days: -1)), !brief.isQuiet {
-                await post("Mochi's brief", brief.headline, page: .mochi)
+            if let refresher, refresh.interval != .manual,
+                refresher.lastRefreshed.map({ now.timeIntervalSince($0) >= Double(refresh.interval.rawValue * 60) })
+                    ?? true
+            {
+                await refresher.refresh()
+            }
+            if let summary = mochi.now, WorkDay(containing: summary.at) == today, !summary.isQuiet {
+                await post("Mochi", summary.headline, page: .mochi)
             }
         }
         if settings.digest, let slot = Self.slot(at: now, hours: settings.digestHours), slot != state(Self.digestKey) {

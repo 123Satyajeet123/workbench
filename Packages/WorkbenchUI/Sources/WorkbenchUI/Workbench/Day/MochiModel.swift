@@ -12,11 +12,11 @@ final class MochiModel {
     private(set) var phase = ReadPhase.idle
     let problems = ProblemSlot()
     var problem: String? { problems.text }
-    let briefProblems = ProblemSlot()
-    var briefProblem: String? { briefProblems.text }
-    private(set) var brief: MorningBrief?
-    private(set) var briefPhase = ReadPhase.idle
-    private static let briefKey = StateKey<MorningBrief>.json("mochi.brief")
+    let nowProblems = ProblemSlot()
+    var nowProblem: String? { nowProblems.text }
+    private(set) var now: NowBrief?
+    private(set) var nowPhase = ReadPhase.idle
+    static let nowKey = StateKey<NowBrief>.json("mochi.now")
 
     @ObservationIgnored private let store: Store
     @ObservationIgnored private let crew: Crew
@@ -41,34 +41,46 @@ final class MochiModel {
         problems.attempt("read Mochi's proposals") {
             proposals = try store.queries.proposals()
             trainingDays = Mochi.days(in: try blocks())
-            brief = try Self.briefKey.load(from: store)
+            now = try Self.nowKey.load(from: store)
         }
     }
 
     @discardableResult
-    func writeBrief(for day: WorkDay) async -> MorningBrief? {
-        let sources = crew.machines.flatMap { helper in
-            helper.items(on: day).map {
-                Briefer.Source(machine: helper.name, fields: helper.spec.fields.map(\.name), item: $0)
-            }
-        }
-        briefPhase = .reading
-        defer { briefPhase = .idle }
+    func updateNow(from today: TodayModel) async -> NowBrief? {
+        let rows = today.all.rows + today.all.tasks.waiting
+        let at = store.clock()
+        nowPhase = .reading
+        defer { nowPhase = .idle }
         do {
+            let closed = try closedToday(since: today.today.start, until: at)
+            let key = NowBrief.key(rows: rows, closed: closed)
+            if let now, now.key == key { return now }
             let briefer = Briefer(model: try makeModel.current())
-            let unseen = crew.machines.filter { !$0.isPaused && $0.items(on: day).isEmpty }.map(\.name)
-            guard let written = try await briefer.brief(sources, day: day, unseen: unseen) else {
-                briefProblems.show("No machine found anything on \(day) to brief.")
-                return nil
-            }
-            try Self.briefKey.save(written, to: store)
-            brief = written
-            briefProblems.dismiss()
+            let written =
+                try await briefer.brief(
+                    open: rows.map { source($0.lead) }, closed: closed.map(source), at: at, key: key)
+                ?? NowBrief(at: at, key: key, headline: "Nothing is open.", lines: [], run: nil, dropped: 0)
+            try Self.nowKey.save(written, to: store)
+            now = written
+            nowProblems.dismiss()
             return written
         } catch {
-            briefProblems.report("write the brief", error)
+            nowProblems.report("write where things stand", error)
             return nil
         }
+    }
+
+    private func closedToday(since start: Date, until end: Date) throws -> [Item] {
+        let tasks = crew.factKeepers.map(\.machine.task) + [GitLabTodos.task, MyTasks.task]
+        return try tasks.flatMap { try store.queries.closedItems(of: $0, from: start, to: end.addingTimeInterval(1)) }
+            .filter { $0.closed?.outcome != HelperReader.updated && $0.forYou != .fyi }
+    }
+
+    private func source(_ item: Item) -> Briefer.Source {
+        if let helper = crew.helper(task: item.task) {
+            return Briefer.Source(machine: helper.name, fields: helper.spec.fields.map(\.name), item: item)
+        }
+        return Briefer.Source(machine: TaskLists.sourceName(item), fields: item.fields.keys.sorted(), item: item)
     }
 
     func evidence(_ proposal: Proposal) -> [Item] {

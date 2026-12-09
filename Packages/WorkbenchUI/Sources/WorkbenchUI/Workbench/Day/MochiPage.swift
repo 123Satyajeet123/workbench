@@ -13,11 +13,11 @@ struct MochiPage: View {
             look: SidebarSelection.mochi.look
         ) {
             TimeToday()
-            BriefCard()
+            NowCard()
             QuestionCard()
             FolderPicker(shown: $shown)
             QuickAdd(shown: shown)
-            TodayBody(model: today, brief: nil, shown: shown)
+            TodayBody(model: today, shown: shown)
         }
         .onAppear(perform: today.look)
         .task { await today.refreshMeetings() }
@@ -125,40 +125,54 @@ private struct QuestionCard: View {
     }
 }
 
-private struct BriefCard: View {
+struct NowCard: View {
     @Environment(MochiModel.self) private var mochi
+    @Environment(Refresher.self) private var refresher
+    @Environment(TodayModel.self) private var today
 
     var body: some View {
         Card(title: title, symbol: "sun.horizon") {
-            if let brief = mochi.brief {
-                Text(brief.headline).textStyle(.headline)
-                ForEach(Array(brief.lines.enumerated()), id: \.offset) { _, line in
+            if let now = mochi.now {
+                Text(now.headline).textStyle(.headline)
+                ForEach(Array(now.lines.enumerated()), id: \.offset) { _, line in
                     Label(
                         line.basis == .inferred ? "\(line.text) (inferred)" : line.text, systemImage: symbol(line.kind)
                     )
                     .foregroundStyle(line.kind == .stuck || line.kind == .ask ? Tone.attention.color : .primary)
                     .help("From \(line.cites.count) item\(line.cites.count == 1 ? "" : "s") your machines found.")
                 }
-                if !brief.unseen.isEmpty {
-                    Text("Not seen: \(brief.unseen.joined(separator: ", ")) found nothing that day.")
-                        .textStyle(.callout).foregroundStyle(.supporting)
-                }
             } else {
-                Text("No brief yet. Mochi writes one each morning when it is on in Settings › Reminders.")
+                Text("Press ⟳ and Mochi reads your sources and writes where things stand.")
                     .foregroundStyle(.supporting)
             }
-            if let problem = mochi.briefProblem { Text(problem).textStyle(.callout).foregroundStyle(.supporting) }
-            Button(mochi.briefPhase == .reading ? "Writing…" : "Brief yesterday now") {
-                Task { await mochi.writeBrief(for: WorkDay(containing: .now).adding(days: -1)) }
+            if !today.sinceLook.isEmpty {
+                Text(today.sinceLook.summary).textStyle(.callout).foregroundStyle(.supporting)
             }
-            .buttonStyle(.primary)
-            .disabled(mochi.briefPhase == .reading)
+            if let problem = mochi.nowProblem { Text(problem).textStyle(.callout).foregroundStyle(.supporting) }
+        }
+        .overlay(alignment: .topTrailing) {
+            Button {
+                Task { await refresher.refresh() }
+            } label: {
+                if refresher.isRefreshing {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: "arrow.clockwise")
+                }
+            }
+            .buttonStyle(.ghost)
+            .disabled(refresher.isRefreshing)
+            .help("Refresh now")
+            .padding(Space.m)
         }
     }
 
-    private var title: String { mochi.brief.map { "Brief of \($0.day)" } ?? "Morning brief" }
+    private var title: String {
+        refresher.lastRefreshed.map { "Now · refreshed \($0.formatted(date: .omitted, time: .shortened))" }
+            ?? "Now · not refreshed yet"
+    }
 
-    private func symbol(_ kind: MorningBrief.Line.Kind) -> String {
+    private func symbol(_ kind: NowBrief.Line.Kind) -> String {
         switch kind {
         case .ask: "person.wave.2"
         case .happened: "checkmark.circle"

@@ -1,6 +1,6 @@
 import Foundation
 
-public struct MorningBrief: Codable, Sendable, Equatable {
+public struct NowBrief: Codable, Sendable, Equatable {
     public struct Line: Codable, Sendable, Equatable {
         public enum Kind: String, Codable, Sendable, CaseIterable {
             case ask
@@ -17,25 +17,21 @@ public struct MorningBrief: Codable, Sendable, Equatable {
         public var cites: [Int64]
     }
 
-    public var day: String
-    public var headline: String
-    public var lines: [Line]
-    public var unseen: [String]
-    public var run: RunID?
-    public var dropped: Int
-
-    public var isQuiet: Bool { !lines.contains { $0.kind == .ask || $0.kind == .stuck } }
-}
-
-public struct NowBrief: Codable, Sendable, Equatable {
-    public typealias Line = MorningBrief.Line
-
     public var at: Date
     public var key: String
     public var headline: String
     public var lines: [Line]
     public var run: RunID?
     public var dropped: Int
+
+    public init(at: Date, key: String, headline: String, lines: [Line], run: RunID?, dropped: Int) {
+        self.at = at
+        self.key = key
+        self.headline = headline
+        self.lines = lines
+        self.run = run
+        self.dropped = dropped
+    }
 
     public var isQuiet: Bool { !lines.contains { $0.kind == .ask || $0.kind == .stuck } }
 
@@ -91,8 +87,8 @@ public struct Briefer: ModelTask {
                 "lines",
                 .array(
                     .object([
-                        .init("kind", .choice(MorningBrief.Line.Kind.self)),
-                        .init("basis", .choice(MorningBrief.Line.Basis.self)), .init("text", .string),
+                        .init("kind", .choice(NowBrief.Line.Kind.self)),
+                        .init("basis", .choice(NowBrief.Line.Basis.self)), .init("text", .string),
                         .init("cites", .array(.integer)),
                     ]))),
         ])
@@ -102,15 +98,6 @@ public struct Briefer: ModelTask {
 
     public init(model: RecordedModel) {
         self.model = model
-    }
-
-    public func brief(_ sources: [Source], day: WorkDay, unseen: [String] = []) async throws -> MorningBrief? {
-        guard !sources.isEmpty else { return nil }
-        let (reply, run) = try await ask(Self.input(sources, day: day), holding: Set(sources.map(\.item.source)))
-        let ordered = Self.kept(reply.lines, given: Set(sources.compactMap(\.item.id)))
-        return MorningBrief(
-            day: day.description, headline: reply.headline.cleaned ?? "", lines: ordered, unseen: unseen, run: run,
-            dropped: reply.lines.count - ordered.count)
     }
 
     public func brief(open: [Source], closed: [Source], at now: Date, key: String) async throws -> NowBrief? {
@@ -136,10 +123,5 @@ public struct Briefer: ModelTask {
             kept.append(NowBrief.Line(kind: kind, basis: basis, text: text, cites: raw.cites))
         }
         return kept.filter { $0.kind == .ask } + kept.filter { $0.kind != .ask }
-    }
-
-    static func input(_ sources: [Source], day: WorkDay) -> String {
-        let lines = sources.compactMap(\.line)
-        return (["Work day: \(day)", ""] + lines).joined(separator: "\n")
     }
 }
