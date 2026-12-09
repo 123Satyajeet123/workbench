@@ -73,6 +73,24 @@ import WorkbenchCore
         #expect(s.model.calls.withLock { $0 } == 2, "a new due day: rewritten")
     }
 
+    @Test func theFirstUpdateOfANewDayRewritesItEvenWhenNothingChanged() async throws {
+        let s = try await setup()
+        #expect(s.today.addTask("send the deck", folder: nil))
+        await s.mochi.updateNow(from: s.today)
+        s.clock.set(noon.addingTimeInterval(86_400))
+        s.today.refresh()
+        let next = try #require(await s.mochi.updateNow(from: s.today))
+        #expect(s.model.calls.withLock { $0 } == 2 && next.at == noon.addingTimeInterval(86_400))
+    }
+
+    @Test func theTitleSaysWhenItWasRefreshedWithTheDateIfNotToday() {
+        let time = noon.formatted(date: .omitted, time: .shortened)
+        #expect(NowCard.title(lastRefreshed: nil, now: noon) == "Now · not refreshed yet")
+        #expect(NowCard.title(lastRefreshed: noon, now: noon.addingTimeInterval(3600)) == "Now · refreshed \(time)")
+        let yesterday = NowCard.title(lastRefreshed: noon, now: noon.addingTimeInterval(86_400))
+        #expect(yesterday == "Now · refreshed \(noon.formatted(date: .abbreviated, time: .shortened))")
+    }
+
     @Test func theNowBriefIsKeptAcrossARestart() async throws {
         let s = try await setup()
         let written = try #require(await s.mochi.updateNow(from: s.today))

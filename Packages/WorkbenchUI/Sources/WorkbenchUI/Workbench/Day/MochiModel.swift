@@ -15,7 +15,6 @@ final class MochiModel {
     let nowProblems = ProblemSlot()
     var nowProblem: String? { nowProblems.text }
     private(set) var now: NowBrief?
-    private(set) var nowPhase = ReadPhase.idle
     static let nowKey = StateKey<NowBrief>.json("mochi.now")
 
     @ObservationIgnored private let store: Store
@@ -49,11 +48,11 @@ final class MochiModel {
     func updateNow(from today: TodayModel) async -> NowBrief? {
         let rows = today.all.rows + today.all.tasks.waiting
         let at = store.clock()
-        nowPhase = .reading
-        defer { nowPhase = .idle }
         do {
-            let closed = try closedToday(since: today.today.start, until: at)
-            let key = NowBrief.key(rows: rows, closed: closed)
+            let start = today.today.start
+            let created = try store.queries.changes(since: start, of: Self.listedTasks(crew)).created
+            let closed = try closedToday(since: start, until: at)
+            let key = NowBrief.key(day: today.today, rows: rows, created: created, closed: closed)
             if let now, now.key == key { return now }
             let briefer = Briefer(model: try makeModel.current())
             let written =
@@ -71,9 +70,14 @@ final class MochiModel {
     }
 
     private func closedToday(since start: Date, until end: Date) throws -> [Item] {
-        let tasks = crew.factKeepers.map(\.machine.task) + [GitLabTodos.task, MyTasks.task]
-        return try tasks.flatMap { try store.queries.closedItems(of: $0, from: start, to: end.addingTimeInterval(1)) }
-            .filter { $0.closed?.outcome != HelperReader.updated && $0.forYou != .fyi }
+        try Self.listedTasks(crew).flatMap {
+            try store.queries.closedItems(of: $0, from: start, to: end.addingTimeInterval(1))
+        }
+        .filter { $0.closed?.outcome != HelperReader.updated && $0.forYou != .fyi }
+    }
+
+    private static func listedTasks(_ crew: Crew) -> [String] {
+        crew.factKeepers.map(\.machine.task) + [GitLabTodos.task, MyTasks.task]
     }
 
     private func source(_ item: Item) -> Briefer.Source {

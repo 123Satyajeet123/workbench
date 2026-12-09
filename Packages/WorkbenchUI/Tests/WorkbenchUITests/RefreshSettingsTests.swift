@@ -50,7 +50,8 @@ import Testing
     @Test func refreshesPerDayCountsTheWindow() {
         #expect(RefreshSettings(interval: .fifteen).refreshesPerDay == 52)
         #expect(RefreshSettings(interval: .hour).refreshesPerDay == 13)
-        #expect(RefreshSettings(interval: .sixHours).refreshesPerDay == 2)
+        #expect(RefreshSettings(interval: .sixHours).refreshesPerDay == 3, "9, 15 and 21")
+        #expect(RefreshSettings(interval: .threeHours).refreshesPerDay == 5, "9, 12, 15, 18 and 21")
         #expect(RefreshSettings(interval: .manual).refreshesPerDay == 0)
     }
 

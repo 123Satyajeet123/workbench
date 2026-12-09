@@ -66,6 +66,21 @@ import WorkbenchCore
         #expect(s.refreshes == 1 && s.notifier.posted.count == 1, "once a morning")
     }
 
+    @Test func aRefreshRunningAtNineDelaysTheMorningSummaryInsteadOfLosingIt() async throws {
+        let s = try Setup(at: morning.addingTimeInterval(90 * 60))
+        await s.reminders.setMorningBrief(on: true)
+        let finish = s.refresher.onRefreshed
+        s.refresher.onRefreshed = {
+            await s.reminders.tick()
+            await finish()
+        }
+        await s.refresher.refresh()
+        #expect(s.notifier.posted.isEmpty, "the refresh is still writing Now")
+        s.refresher.onRefreshed = finish
+        await s.reminders.tick()
+        #expect(s.refreshes == 1 && s.notifier.posted.map(\.body) == ["Ravi waits on you for the deck."])
+    }
+
     @Test func aRecentRefreshIsNotRunAgainForTheMorningSummary() async throws {
         let s = try Setup(at: morning.addingTimeInterval(90 * 60))
         await s.refresher.refresh()
@@ -77,7 +92,9 @@ import WorkbenchCore
 
     @Test func whenTheWindowStartsAtElevenTheMorningSummaryWaitsUntilEleven() async throws {
         let s = try Setup(at: morning.addingTimeInterval(2 * 3600))
+        #expect(s.reminders.morningHour == 9)
         s.refresher.settings.fromHour = 11
+        #expect(s.reminders.morningHour == 11, "Settings shows the hour it really comes")
         await s.reminders.setMorningBrief(on: true)
         await s.reminders.tick()
         #expect(s.refreshes == 0 && s.notifier.posted.isEmpty, "10:00 is before the window")

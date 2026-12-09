@@ -167,9 +167,12 @@ struct NowCard: View {
         }
     }
 
-    private var title: String {
-        refresher.lastRefreshed.map { "Now · refreshed \($0.formatted(date: .omitted, time: .shortened))" }
-            ?? "Now · not refreshed yet"
+    private var title: String { Self.title(lastRefreshed: refresher.lastRefreshed, now: .now) }
+
+    static func title(lastRefreshed: Date?, now: Date) -> String {
+        guard let lastRefreshed else { return "Now · not refreshed yet" }
+        let isToday = Calendar.current.isDate(lastRefreshed, inSameDayAs: now)
+        return "Now · refreshed \(lastRefreshed.formatted(date: isToday ? .omitted : .abbreviated, time: .shortened))"
     }
 
     private func symbol(_ kind: NowBrief.Line.Kind) -> String {

@@ -1,3 +1,4 @@
+import CaptureService
 import Foundation
 import Testing
 import WorkbenchCore
@@ -51,7 +52,7 @@ nonisolated private struct Empty: Decodable, Sendable {}
         let cost = try #require(
             RefreshCost.perDay(
                 runs: runs, readers: ["a", "b"], settings: RefreshSettings(interval: .sixHours), now: noon))
-        #expect(abs(cost - 0.20 * 2) < 1e-9)
+        #expect(abs(cost - 0.20 * 3) < 1e-9)
     }
 
     @Test func noHistoryOrManualGivesNoEstimate() async throws {
@@ -62,5 +63,15 @@ nonisolated private struct Empty: Decodable, Sendable {}
                 == nil)
         let failed = try await runs([("a", 0.20, 1)], failing: true)
         #expect(RefreshCost.perDay(runs: failed, readers: ["a"], settings: RefreshSettings(), now: noon) == nil)
+    }
+
+    @Test func theEstimateCountsEveryReaderOnRefreshPlusTheSummariesAndTheNowCard() throws {
+        let store = try scratchStore()
+        try store.seedMachines(MachineTemplate.seeded.map { ($0.spec, $0.name) })
+        let crew = Crew(
+            store: store, capture: try CaptureService(store: store), founder: { "Kabir" }, notifier: FakeNotifier())
+        let tasks = RefreshCost.tasks(of: crew.machines)
+        let watched = crew.machines.filter(\.watch.isOn).map(\.spec.task)
+        #expect(!watched.isEmpty && tasks == watched + [Summarizer.task, Briefer.task])
     }
 }

@@ -17,7 +17,7 @@ struct RemindersSection: View {
                 }
             }
             Toggle(
-                "Morning summary from Mochi at \(String(format: "%02d:00", Reminders.briefHour))",
+                "Morning summary from Mochi at \(String(format: "%02d:00", reminders.morningHour))",
                 isOn: Binding(
                     get: { reminders.morningBrief },
                     set: { on in Task { await reminders.setMorningBrief(on: on) } }))

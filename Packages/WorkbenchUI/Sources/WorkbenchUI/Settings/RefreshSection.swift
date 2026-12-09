@@ -34,7 +34,7 @@ struct RefreshSection: View {
 
     private var estimate: String? {
         guard refresher.settings.interval != .manual else { return nil }
-        let readers = crew.machines.filter(\.watch.isOn).map(\.spec.task) + [Briefer.task]
+        let readers = RefreshCost.tasks(of: crew.machines)
         guard
             let cost = RefreshCost.perDay(
                 runs: runs.runs, readers: readers, settings: refresher.settings, now: .now)

@@ -171,7 +171,7 @@ struct FolderLoginsSheet: View {
                     Text(why).textStyle(.callout).foregroundStyle(Tone.bad.color)
                         .fixedSize(horizontal: false, vertical: true)
                 case nil:
-                    Text("Checks every 5 minutes.").textStyle(.callout).foregroundStyle(.supporting)
+                    Text("Checks on each refresh.").textStyle(.callout).foregroundStyle(.supporting)
                 }
                 HStack {
                     Button("Check now") { Task { await gitlab.sync() } }

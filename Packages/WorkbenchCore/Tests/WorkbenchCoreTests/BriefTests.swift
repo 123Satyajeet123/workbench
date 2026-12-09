@@ -62,33 +62,53 @@ import Testing
         #expect(scripted.inputs.withLock { $0.isEmpty })
     }
 
-    @Test func aBriefHasAtMostEightLinesAndIsQuietWithoutAsksOrStuck() async throws {
+    @Test func aBriefHasAtMostFiveLinesAndIsQuietWithoutAsksOrStuck() async throws {
         let many = (0..<12).map { _ in #"{"kind":"happened","basis":"seen","text":"Done.","cites":[1]}"# }
             .joined(separator: ",")
         let (long, _) = try briefer("{\"headline\":\"Quiet day.\",\"lines\":[\(many)]}")
         let brief = try #require(try await long.brief(open: [source(1, "done")], closed: [], at: t0, key: "k"))
-        #expect(brief.lines.count == Briefer.maximumLines)
+        #expect(brief.lines.count == 5 && Briefer.maximumLines == 5, "up to five lines")
         #expect(brief.isQuiet, "nothing asked or stuck: quiet")
     }
 
     @Test func theKeyChangesWithWordingDueReasonAndClosesButNotWithOrder() {
         let a = TaskRow(open: [item(1, "ship OTA")], closed: [], reason: .asks)
         let b = TaskRow(open: [item(2, "review deck")], closed: [], reason: .yours)
-        let key = NowBrief.key(rows: [a, b], closed: [])
-        #expect(NowBrief.key(rows: [b, a], closed: []) == key)
+        let keyOf = { (rows: [TaskRow], closed: [Item]) in
+            NowBrief.key(day: day, rows: rows, created: [], closed: closed)
+        }
+        #expect(keyOf([b, a], []) == keyOf([a, b], []))
         var edited = a
         edited.open[0].fields["text"] = "ship OTA today"
-        #expect(NowBrief.key(rows: [edited, b], closed: []) != key)
+        #expect(keyOf([edited, b], []) != keyOf([a, b], []))
         var due = a
         due.open[0].fields["eta"] = "2026-12-08"
-        #expect(NowBrief.key(rows: [due, b], closed: []) != key)
+        #expect(keyOf([due, b], []) != keyOf([a, b], []))
         var timed = a
         timed.open[0].fields["at"] = "15:00"
-        #expect(NowBrief.key(rows: [timed, b], closed: []) != key)
+        #expect(keyOf([timed, b], []) != keyOf([a, b], []))
         var reason = a
         reason.reason = .due
-        #expect(NowBrief.key(rows: [reason, b], closed: []) != key)
-        #expect(NowBrief.key(rows: [a, b], closed: [item(9, "done")]) != key)
+        #expect(keyOf([reason, b], []) != keyOf([a, b], []))
+        #expect(keyOf([a, b], [item(9, "done")]) != keyOf([a, b], []))
+    }
+
+    @Test func theKeyChangesWithTheDayTheRowsDueAndWhatWasCreatedToday() {
+        let a = TaskRow(open: [item(1, "ship OTA")], closed: [], reason: .asks)
+        let key = NowBrief.key(day: day, rows: [a], created: [], closed: [])
+        #expect(NowBrief.key(day: day.adding(days: 1), rows: [a], created: [], closed: []) != key, "a new day")
+        #expect(NowBrief.key(day: day, rows: [a], created: [1], closed: []) != key)
+        var older = item(0, "ship OTA", eta: day.adding(days: -2).description)
+        older.start = t0.addingTimeInterval(-3600)
+        var merged = a
+        merged.open.insert(older, at: 0)
+        #expect(merged.lead.id == 1)
+        var earlier = merged
+        earlier.open[0].fields["eta"] = day.adding(days: -3).description
+        #expect(
+            NowBrief.key(day: day, rows: [earlier], created: [], closed: [])
+                != NowBrief.key(day: day, rows: [merged], created: [], closed: []),
+            "the row's due comes from any of its items, not only the lead")
     }
 
     @Test func aSavedNowBriefDecodes() throws {

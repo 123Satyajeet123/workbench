@@ -86,12 +86,14 @@ final class Reminders {
         await notifications.whenAllowed { [weak self] in self?.morningBrief = true }
     }
 
+    var morningHour: Int { max(Self.briefHour, refresher?.settings.fromHour ?? Self.briefHour) }
+
     func tick() async {
         let now = store.clock()
         let today = WorkDay(containing: now)
         let refresh = refresher?.settings ?? RefreshSettings()
-        if morningBrief, Calendar.current.component(.hour, from: now) >= max(Self.briefHour, refresh.fromHour),
-            state(Self.briefDayKey) != today
+        if morningBrief, Calendar.current.component(.hour, from: now) >= morningHour,
+            refresher?.isRefreshing != true, state(Self.briefDayKey) != today
         {
             problems.attempt("save the reminders") { try Self.briefDayKey.save(today, to: store) }
             if let refresher, refresh.interval != .manual,

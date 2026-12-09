@@ -55,6 +55,31 @@ import WorkbenchCore
         #expect(notifier.posted.count == 1)
     }
 
+    @Test func aNudgeDuringARunningReadWaitsForItInsteadOfSayingItCouldNotRead() async throws {
+        let clock = TestClock(noon)
+        let notifier = FakeNotifier()
+        let store = try scratchStore(clock: { clock.now })
+        let model = HeldModel(oneEntry)
+        let source = try WhatsAppSource(
+            store: store, capture: try CaptureService(store: store), task: HelperSpec.team.task, founder: { "Kabir" },
+            container: try whatsApp(at: noon))
+        let team = HelperModel(
+            machine: .test(.team, "Pip"), source: source, store: store,
+            makeModel: { _ in RecordedModel(model, store: store) }, notifier: notifier)
+        try source.loadGroups()
+        try source.choose(try #require(source.groups.first))
+        await team.setNudge(on: true)
+        let reading = Task { await team.read() }
+        while !model.isWaiting { await Task.yield() }
+        clock.set(at(hour: 21, minute: 45))
+        await team.nudgeIfDue()
+        #expect(notifier.posted.isEmpty, "the refresh's read is still running")
+        model.release()
+        await reading.value
+        await team.nudgeIfDue()
+        #expect(notifier.posted.map(\.body) == ["No update today from Bharat."])
+    }
+
     @Test func aNudgeThatCannotReadSaysWhyAndDoesNotRetryEveryMinute() async throws {
         let clock = TestClock(noon)
         let notifier = FakeNotifier()
@@ -429,5 +454,38 @@ import WorkbenchCore
         #expect(quality.all.precision == 1)
         #expect(quality.model == "scripted-1")
         #expect(runs.problem == nil)
+    }
+}
+
+private final class HeldModel: StructuredModel, Sendable {
+    let name = "held"
+    private let reply: String
+    private let held = Mutex<(holding: Bool, waiter: CheckedContinuation<Void, Never>?)>((true, nil))
+
+    init(_ reply: String) { self.reply = reply }
+
+    var isWaiting: Bool { held.withLock { $0.waiter != nil } }
+
+    func release() {
+        held.withLock {
+            $0.holding = false
+            $0.waiter?.resume()
+            $0.waiter = nil
+        }
+    }
+
+    func generate<T: Decodable & Sendable>(_ type: T.Type, schema: JSONSchema, instructions: String, input: String)
+        async throws -> ModelAnswer<T>
+    {
+        let reply = instructions == Summarizer.instructions ? #"{"summaries":[]}"# : reply
+        await withCheckedContinuation { waiter in
+            let holding = held.withLock { state in
+                if state.holding { state.waiter = waiter }
+                return state.holding
+            }
+            if !holding { waiter.resume() }
+        }
+        return ModelAnswer(
+            value: try JSONDecoder().decode(T.self, from: Data(reply.utf8)), model: "m", usage: Usage(), reply: reply)
     }
 }

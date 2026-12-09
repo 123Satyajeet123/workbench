@@ -35,13 +35,16 @@ public struct NowBrief: Codable, Sendable, Equatable {
 
     public var isQuiet: Bool { !lines.contains { $0.kind == .ask || $0.kind == .stuck } }
 
-    public static func key(rows: [TaskRow], closed: [Item]) -> String {
+    public static func key(day: WorkDay, rows: [TaskRow], created: Set<Int64>, closed: [Item]) -> String {
         let open = rows.sorted { $0.lead.id ?? 0 < $1.lead.id ?? 0 }.map { row in
             let fields = row.lead.fields.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }
-            return "\(row.lead.id ?? 0)|\(row.reason.rawValue)|\(fields.joined(separator: "|"))"
+            let shown = "\(row.due?.description ?? "")|\(row.at)"
+            return "\(row.lead.id ?? 0)|\(row.reason.rawValue)|\(shown)|\(fields.joined(separator: "|"))"
         }
-        let ids = closed.compactMap(\.id).sorted().map(String.init)
-        return (open + ["closed:" + ids.joined(separator: ",")]).joined(separator: "\n")
+        let ids = { (ids: [Int64]) in ids.sorted().map(String.init).joined(separator: ",") }
+        return
+            ([day.description] + open + ["created:" + ids(Array(created)), "closed:" + ids(closed.compactMap(\.id))])
+            .joined(separator: "\n")
     }
 }
 
@@ -61,7 +64,7 @@ public struct Briefer: ModelTask {
     public typealias Source = CitedSource
 
     public static let task = "mochi.brief"
-    public static let maximumLines = 8
+    public static let maximumLines = 5
 
     public static let instructions = """
         You are Mochi, chief of staff to a founder. You get the founder's open tasks now, then what closed today, \
@@ -69,7 +72,7 @@ public struct Briefer: ModelTask {
         by the founder. Write where things stand now.
         - headline: one sentence, the single thing that most needs the founder now. If nothing does, say it is \
         quiet.
-        - lines: at most eight, fewer is better, each one sentence with who and what:
+        - lines: at most five, fewer is better, each one sentence with who and what:
           - kind "ask": someone waits on the founder for a decision, a reply or an approval.
           - kind "stuck": what is blocked or waiting, and on whom.
           - kind "happened": what got done or decided today, grouped by project or person where the items show it.

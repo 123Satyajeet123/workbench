@@ -78,7 +78,9 @@ final class HelperSchedule {
         let now = context.store.clock()
         let spec = context.spec
         let nudgedKey = MachineKey.nudged(spec.task)
-        guard let message = spec.nudge?.message, context.source.isReady, !context.isPaused, nudge.isOn else { return }
+        guard let message = spec.nudge?.message, context.source.isReady, !context.isPaused, nudge.isOn,
+            reading.phase != .reading
+        else { return }
         let lastSent: WorkDay?
         do {
             lastSent = try nudgedKey.load(from: context.store)

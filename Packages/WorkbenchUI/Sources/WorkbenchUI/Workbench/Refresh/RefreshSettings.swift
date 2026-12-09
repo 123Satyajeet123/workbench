@@ -28,7 +28,7 @@ struct RefreshSettings: Codable, Equatable {
     var untilHour = 22
 
     var refreshesPerDay: Int {
-        interval == .manual ? 0 : max(0, untilHour - fromHour) * 60 / interval.rawValue
+        interval == .manual ? 0 : (max(0, untilHour - fromHour) * 60 + interval.rawValue - 1) / interval.rawValue
     }
 
     func isDue(at now: Date, lastRefreshed: Date?, calendar: Calendar = .current) -> Bool {
