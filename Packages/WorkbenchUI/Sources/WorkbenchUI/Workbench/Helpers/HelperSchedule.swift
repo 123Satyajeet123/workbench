@@ -64,7 +64,7 @@ final class HelperSchedule {
         let watchedKey = MachineKey.watched(spec.task)
         guard watch.isOn, context.source.isReady, !context.isPaused, reading.phase != .reading else { return }
         let lastRead = (try? watchedKey.load(from: context.store)).flatMap { $0 }
-        guard watch.isDue(at: now, lastRead: lastRead) else { return }
+        guard RefreshSettings().isDue(at: now, lastRefreshed: lastRead) else { return }
         context.problems.attempt("save the reading time") { try watchedKey.save(now, to: context.store) }
         let today = WorkDay(containing: now)
         let before = Set(context.items(on: today).compactMap(\.id))

@@ -12,14 +12,15 @@ struct AutomationRow: Equatable, Identifiable {
 }
 
 enum AutomationStrip {
-    static func rows(for digest: DealDigest, runs: [Run], quality: [Quality], now: Date) -> [AutomationRow] {
+    static func rows(
+        for digest: DealDigest, runs: [Run], quality: [Quality], nextRefresh: Date?, now: Date
+    ) -> [AutomationRow] {
         digest.machines.map { touching in
             let machine = touching.machine
             let facts = CrewCardFacts(task: machine.task, runs: runs, quality: quality, now: now)
-            let lastRead = runs.filter { $0.task == machine.task && $0.outcome == .done }.map(\.startedAt).max()
             return AutomationRow(
                 id: machine.id, name: machine.name, role: role(of: machine), lastRun: facts.lastReading,
-                nextRun: nextRun(touching.watch.nextRun(after: lastRead, now: now), now: now), precision: facts.health,
+                nextRun: nextRun(touching.watch.isOn ? nextRefresh : nil, now: now), precision: facts.health,
                 rule: touching.rule)
         }
     }

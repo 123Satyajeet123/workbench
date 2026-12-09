@@ -75,7 +75,8 @@ import WorkbenchCore
         let fixture = try DealFixture()
         let deal = try await fixture.deal("Acme", reading: VCFixture.hot, mark: .confirmed)
         var digest = try #require(fixture.deals.digests[deal.id])
-        var rows = AutomationStrip.rows(for: digest, runs: try fixture.store.queries.runs(), quality: [], now: .now)
+        var rows = AutomationStrip.rows(
+            for: digest, runs: try fixture.store.queries.runs(), quality: [], nextRefresh: nil, now: .now)
         #expect(rows.map(\.name) == ["Deal intake"] && rows[0].role == "Reads and rates")
         #expect(rows[0].rule?.hasPrefix("Rated hot by: ") == true)
         #expect(rows[0].lastRun.hasPrefix("Last read ") && rows[0].nextRun == "Reads when you press Read")
@@ -83,7 +84,7 @@ import WorkbenchCore
 
         fixture.deals.requireAction(deal, what: "Get the cap table", due: friday)
         digest = try #require(fixture.deals.digests[deal.id])
-        rows = AutomationStrip.rows(for: digest, runs: [], quality: [], now: .now)
+        rows = AutomationStrip.rows(for: digest, runs: [], quality: [], nextRefresh: nil, now: .now)
         #expect(rows.map(\.name) == ["Deal intake", "Sentinel"] && rows[1].role == "Watches the action")
         #expect(rows[1].lastRun == "Has not read yet")
     }
@@ -105,19 +106,5 @@ import WorkbenchCore
         #expect(story.entries.filter(\.isMachine).map(\.text) == ["Rated hot by the criteria"])
         #expect(story.entries.contains { $0.kind == .marked && $0.text == "Marked the reading right" })
         #expect(story.entries.map(\.at) == story.entries.map(\.at).sorted())
-    }
-
-    @Test func theNextReadFollowsTheReadingHours() {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "UTC")!
-        func at(_ day: Int, _ hour: Int) -> Date {
-            calendar.date(from: DateComponents(year: 2026, month: 11, day: day, hour: hour))!
-        }
-        let watch = WatchSchedule(isOn: true, everyMinutes: 60, fromHour: 9, untilHour: 22)
-        #expect(WatchSchedule().nextRun(after: nil, now: at(20, 10), calendar: calendar) == nil, "off: no next read")
-        #expect(watch.nextRun(after: at(20, 10), now: at(20, 10), calendar: calendar) == at(20, 11))
-        #expect(watch.nextRun(after: nil, now: at(20, 7), calendar: calendar) == at(20, 9), "before the hours")
-        #expect(watch.nextRun(after: at(20, 21), now: at(20, 21), calendar: calendar) == at(21, 9), "after the hours")
-        #expect(watch.nextRun(after: at(20, 8), now: at(20, 15), calendar: calendar) == at(20, 15), "overdue: now")
     }
 }

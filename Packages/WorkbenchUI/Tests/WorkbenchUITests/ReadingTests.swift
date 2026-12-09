@@ -76,7 +76,7 @@ import WorkbenchCore
             reply:
                 #"{"items":[{"person":"Asha","project":"Login","kind":"blocker","text":"Waiting for keys","eta":"","at":"","asks":"fyi","stance":"said","cite":11,"quote":"login API done"},{"person":"Asha","project":"Login","kind":"done","text":"Login API","eta":"","at":"","asks":"fyi","stance":"said","cite":11,"quote":"login API"}],"closes":[]}"#
         )
-        s.pip.watch = WatchSchedule(isOn: true, everyMinutes: 60, fromHour: 9, untilHour: 22)
+        s.pip.watch = WatchSchedule(isOn: true)
         await s.pip.readIfDue()
         #expect(s.notifier.posted.map(\.body) == ["Asha: Waiting for keys"])
         await s.pip.readIfDue()

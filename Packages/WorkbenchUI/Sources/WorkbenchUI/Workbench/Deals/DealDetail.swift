@@ -36,7 +36,8 @@ struct DealDetail: View {
                     if !digest.machines.isEmpty {
                         Text("Automation").textStyle(.headline)
                         AutomationStripView(
-                            rows: AutomationStrip.rows(for: digest, runs: runs.runs, quality: runs.quality, now: .now))
+                            rows: AutomationStrip.rows(
+                                for: digest, runs: runs.runs, quality: runs.quality, nextRefresh: nil, now: .now))
                     }
                     Text("Timeline").textStyle(.headline)
                     DealTimeline(entries: digest.story.entries)

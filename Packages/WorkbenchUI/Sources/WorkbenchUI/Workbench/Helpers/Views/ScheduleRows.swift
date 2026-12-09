@@ -14,9 +14,7 @@ struct WatchRow: View {
         }
     }
 
-    private var label: String {
-        "Read new \(model.spec.source.lineNoun) every hour, \(model.watch.fromHour):00–\(model.watch.untilHour):00"
-    }
+    private var label: String { "Read on refresh" }
 
     private var note: String {
         let alert = model.spec.tones.values.contains(.bad) ? " You get an alert for new \(alarming)." : ""

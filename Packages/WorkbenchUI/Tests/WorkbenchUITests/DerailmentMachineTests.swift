@@ -64,7 +64,7 @@ import WorkbenchCore
     @Test func aCommitmentFromYesterdayIsFlaggedOverdueOnceAndTheAlertComesOnlyForTheNewFinding() async throws {
         let s = try await setup()
         #expect(s.pip.open.map { $0["text"] } == ["Ship the login API"])
-        s.sentinel.watch = WatchSchedule(isOn: true, everyMinutes: 60, fromHour: 9, untilHour: 22)
+        s.sentinel.watch = WatchSchedule(isOn: true)
         s.sentinel.show(WorkDay(containing: s.clock.now))
         await s.sentinel.readIfDue()
 
@@ -96,7 +96,7 @@ import WorkbenchCore
     }
 
     private func watching(_ s: Setup) {
-        s.sentinel.watch = WatchSchedule(isOn: true, everyMinutes: 60, fromHour: 9, untilHour: 22)
+        s.sentinel.watch = WatchSchedule(isOn: true)
         s.sentinel.show(WorkDay(containing: s.clock.now))
     }
 

@@ -21,28 +21,8 @@ struct NudgeSchedule: Codable, Equatable {
 
 struct WatchSchedule: Codable, Equatable {
     var isOn = false
-    var everyMinutes = 60
-    var fromHour = 9
-    var untilHour = 22
 
     static func standard(for source: HelperSpec.Source) -> WatchSchedule {
         WatchSchedule(isOn: source == .whatsappChat || source == .telegramChat || source == .screenSessions)
-    }
-
-    func isDue(at now: Date, lastRead: Date?, calendar: Calendar = .current) -> Bool {
-        let hour = calendar.component(.hour, from: now)
-        guard isOn, (fromHour..<untilHour).contains(hour) else { return false }
-        return lastRead.map { now.timeIntervalSince($0) >= Double(everyMinutes * 60) } ?? true
-    }
-
-    func nextRun(after lastRead: Date?, now: Date, calendar: Calendar = .current) -> Date? {
-        guard isOn else { return nil }
-        let earliest = max(now, lastRead.map { $0.addingTimeInterval(Double(everyMinutes * 60)) } ?? now)
-        let hour = calendar.component(.hour, from: earliest)
-        if (fromHour..<untilHour).contains(hour) { return earliest }
-        guard let opening = calendar.date(bySettingHour: fromHour, minute: 0, second: 0, of: earliest) else {
-            return nil
-        }
-        return hour < fromHour ? opening : calendar.date(byAdding: .day, value: 1, to: opening)
     }
 }
