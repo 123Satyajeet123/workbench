@@ -33,13 +33,14 @@ import WorkbenchCore
         return Setup(store: store, crew: crew, model: TodayModel(store: store, crew: crew), clock: clock)
     }
 
-    @Test func theSampleDayListsOverdueThenTodayWithTheActFindingFirstAndUndatedAsksLast() async throws {
+    @Test func theSampleDayListsTheActFindingTodayThenUndatedAsksAndWaitsOnPromisesByDueDay() async throws {
         let day = try await setup()
         let sections = day.model.tasks.sections
-        #expect(sections.map(\.bucket) == [.overdue, .today, .noDate])
-        #expect(sections.map { $0.rows.map(\.id) } == [[6], [8, 1], [2, 3]])
-        #expect(sections.map { $0.rows.map(\.reason) } == [[.due], [.alert, .due], [.asks, .asks]])
-        #expect(day.model.tasks.dueNowCount == 3)
+        #expect(sections.map(\.bucket) == [.today, .noDate])
+        #expect(sections.map { $0.rows.map(\.id) } == [[8], [2, 3]])
+        #expect(sections.map { $0.rows.map(\.reason) } == [[.alert], [.asks, .asks]])
+        #expect(day.model.tasks.waiting.map(\.id) == [6, 1])
+        #expect(day.model.tasks.dueNowCount == 1)
     }
 
     @Test func anAddedTaskShowsUnderTodayAndDoneClosesIt() async throws {

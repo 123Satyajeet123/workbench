@@ -59,6 +59,7 @@ public struct Item: Sendable, Equatable, Identifiable {
     }
 
     static let factsField = "facts"
+    public static let updatesField = "updates"
 
     public subscript(field: String) -> String { fields[field] ?? "" }
 

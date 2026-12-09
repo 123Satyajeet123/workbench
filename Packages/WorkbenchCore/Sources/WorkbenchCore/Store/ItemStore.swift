@@ -29,8 +29,8 @@ extension Store {
                 added.append(
                     try Self.insertItem(
                         db, task: item.task, run: item.run, day: day, scope: scope, source: item.source,
-                        cite: (item.citeFirst, item.citeLast), span: (item.start, item.end), fields: item.fields,
-                        quote: item.quote, at: clock()))
+                        cite: (item.citeFirst, item.citeLast), span: (item.start, item.end),
+                        fields: try Self.keepingYourTimes(item, db: db), quote: item.quote, at: clock()))
             }
             if !added.isEmpty {
                 try db.execute(
@@ -46,6 +46,21 @@ extension Store {
                 try Self.recordYield(db, of: run, kept: result.items.count, dropped: result.dropped)
             }
         }
+    }
+
+    private static func keepingYourTimes(_ item: Item, db: Database) throws -> [String: String] {
+        guard let previous = Int64(item[Item.updatesField]),
+            let old = try Queries.item(db, id: previous)
+        else { return item.fields }
+        var fields = item.fields
+        var edited = item.editedFields
+        for field in ["eta", "at"] where old.editedFields.contains(field) && item[field].cleaned == nil {
+            fields["was.\(field)"] = item[field]
+            fields[field] = old[field]
+            edited.insert(field)
+        }
+        if !edited.isEmpty { fields[Item.editedField] = edited.sorted().joined(separator: ",") }
+        return fields
     }
 
     static func insertItem(
@@ -154,6 +169,24 @@ extension Queries {
         let alike = machines.filter { $0.task != follows && $0.spec.lifecycle == lifecycle }.map(\.task)
         return try ([follows] + alike).flatMap { try openItems(of: $0, lifecycle: lifecycle, asOf: day) }
             + openDealActions(asOf: day)
+    }
+
+    static func item(_ db: Database, id: Int64) throws -> Item? {
+        try db.fetch(
+            "item", "SELECT \(itemColumns) FROM \(itemRows) WHERE id = ?", [id], as: Item.init(row:)
+        ).first
+    }
+
+    public func history(of item: Item, limit: Int = 20) throws -> [Item] {
+        try reader.read { db in
+            var chain: [Item] = []
+            var next = Int64(item[Item.updatesField])
+            while let id = next, chain.count < limit, let earlier = try Self.item(db, id: id) {
+                chain.append(earlier)
+                next = Int64(earlier[Item.updatesField])
+            }
+            return chain
+        }
     }
 
     public func closedItems(of task: String, from: Date, to: Date) throws -> [Item] {

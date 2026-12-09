@@ -38,12 +38,16 @@ public struct HelperReader: Sendable {
 
     public static let charactersPerRequest = 40_000
     public static let updated = "updated"
+    public static let quietDays = 14
 
     public func read(
         day: WorkDay, scope: String, evidence: EvidenceSet, marked: [Item] = [], open: [Item] = [],
         budget: Int = charactersPerRequest
     ) async throws -> Result {
-        let open = spec.lifecycle == nil && spec.follows == nil ? [] : open
+        let open =
+            spec.lifecycle != nil
+            ? open.filter { $0.forYou != .fyi || $0.day >= day.adding(days: -Self.quietDays) }
+            : spec.follows == nil ? [] : open
         let followsOpenFacts = spec.follows != nil && !open.isEmpty
         guard !evidence.lines.isEmpty || followsOpenFacts else { return Result(items: [], dropped: 0, run: nil) }
         let examples = Exemplars.pick(marked, for: day, count: spec.examples ?? 0)
@@ -76,9 +80,22 @@ public struct HelperReader: Sendable {
                 else { continue }
                 closes.append(close)
             }
+            link(&kept[keptBefore...], to: closes[closedBefore...], open: open)
             dropped += reply.items.count - (kept.count - keptBefore) + given.count - (closes.count - closedBefore)
         }
         return Result(items: kept, closes: closes, dropped: dropped, run: run)
+    }
+
+    private func link(_ items: inout ArraySlice<Item>, to closes: ArraySlice<Close>, open: [Item]) {
+        for close in closes where close.outcome == Self.updated {
+            let old = open.first { $0.id == close.item }
+            let onLine = items.indices.filter {
+                (items[$0].citeFirst...items[$0].citeLast).contains(close.line) && items[$0][Item.updatesField].isEmpty
+            }
+            let samePerson = spec.memberField.flatMap { field in onLine.first { items[$0][field] == old?[field] } }
+            guard let index = samePerson ?? onLine.first else { continue }
+            items[index].fields[Item.updatesField] = String(close.item)
+        }
     }
 
     static func parts(of evidence: EvidenceSet, budget: Int, context: Int = 20) -> [EvidenceSet] {

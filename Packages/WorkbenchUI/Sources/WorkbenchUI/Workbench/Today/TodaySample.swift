@@ -26,20 +26,20 @@ enum TodaySample {
         let text: String
         let quote: String
         var due: Int?
-        var asksFounder = false
+        var asks = "fyi"
     }
 
     private static let facts = [
         Fact(
             person: "Asha", project: "Login", kind: "commitment", text: "Ship the login API",
             quote: "login API aaj raat tak",
-            due: 0),
+            due: 0, asks: "waiting"),
         Fact(
             person: "Asha", project: "Login", kind: "blocker", text: "Blocked on the signing key",
-            quote: "signing key nahi mili", asksFounder: true),
+            quote: "signing key nahi mili", asks: "you"),
         Fact(
             person: "Raj", project: "Payments", kind: "question", text: "Pay the vendor in USD or INR?",
-            quote: "vendor ko USD ya INR?", asksFounder: true),
+            quote: "vendor ko USD ya INR?", asks: "you"),
         Fact(
             person: "Raj", project: "Payments", kind: "done", text: "Finished the payments webhook",
             quote: "webhook done"),
@@ -48,7 +48,7 @@ enum TodaySample {
             quote: "Friday ko designers ko call", due: 3),
         Fact(
             person: "Meera", project: "Hiring", kind: "commitment", text: "Share the offer letter draft",
-            quote: "offer letter kal bhejti hoon", due: -1),
+            quote: "offer letter kal bhejti hoon", due: -1, asks: "waiting"),
         Fact(person: "Asha", project: "Login", kind: "done", text: "Shipped OTA 4.1.11", quote: "OTA 4.1.11 installed"),
     ]
 
@@ -104,7 +104,7 @@ enum TodaySample {
                 citeLast: Int64(index + 1), start: at, end: at,
                 fields: [
                     "person": fact.person, "project": fact.project, "kind": fact.kind, "text": fact.text, "eta": due,
-                    "stance": "said", "asks": fact.asksFounder ? "you" : "fyi",
+                    "stance": "said", "asks": fact.asks,
                 ], quote: fact.quote, run: run)
         }
         try store.saveReading(

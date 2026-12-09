@@ -131,9 +131,7 @@ public enum TaskLists {
         case .asked: return .asks
         case .promised: return .promised
         case .waiting: return .waiting
-        case .fyi:
-            guard let due = item.dueDay else { return nil }
-            return due <= today || item.editedFields.contains("eta") ? .due : nil
+        case .fyi: return item.dueDay != nil && item.editedFields.contains("eta") ? .due : nil
         }
     }
 

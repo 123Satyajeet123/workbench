@@ -67,14 +67,14 @@ import Testing
         #expect(list.dueNowCount == 0)
     }
 
-    @Test func aFyiFactIsListedOnlyOnceItIsDue() {
+    @Test func aFyiFactIsNotATaskEvenOnceItsDayComes() {
         let list = make([
             taskFact(1, text: "Release goes out", person: "Raj", eta: eta(2), asks: ""),
             taskFact(2, text: "Payroll runs", person: "Raj", eta: eta(0), asks: ""),
-            taskFact(3, text: "Office closed", person: "Raj", asks: ""),
+            taskFact(3, text: "Interviews in Kanpur", person: "Raj", eta: eta(-1), asks: ""),
+            taskFact(4, text: "Office closed", person: "Raj", asks: ""),
         ])
-        #expect(list.sections.flatMap(\.rows).map(\.id) == [2])
-        #expect(list.sections.first?.rows.first?.reason == .due)
+        #expect(list.isEmpty)
     }
 
     @Test func aFyiFactYouGaveAFutureDueDayStaysInTheList() {

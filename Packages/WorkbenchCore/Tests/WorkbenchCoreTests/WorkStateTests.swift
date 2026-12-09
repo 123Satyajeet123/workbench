@@ -30,7 +30,7 @@ private let dayTwo = EvidenceSet(lines: [
     Evidence(id: 19, start: at(first, 500), line: "Asha: deck sent last month", quotable: ["deck sent last month"]),
     Evidence(id: 20, start: at(second, 600), line: "Asha: deck sent", quotable: ["deck sent"]),
     Evidence(id: 21, start: at(second, 620), line: "Raj: lunch?", quotable: ["lunch?"]),
-])
+], context: ["members": ["Asha", "Raj"]])
 
 @Suite struct WorkStateTests {
     private func openDayOne(_ store: Store) async throws {
@@ -43,13 +43,17 @@ private let dayTwo = EvidenceSet(lines: [
     }
 
     private func readDayTwo(
-        _ store: Store, closes: [String], evidence: EvidenceSet = dayTwo
+        _ store: Store, closes: [String], items: [String] = [], evidence: EvidenceSet = dayTwo
     ) async throws -> (HelperReader.Result, ScriptedModel) {
         let model = ScriptedModel(
-            #"{"items":[],"closes":["# + closes.joined(separator: ",") + "]}")
+            #"{"items":["# + items.joined(separator: ",") + #"],"closes":["# + closes.joined(separator: ",") + "]}")
         let reader = HelperReader(spec: .team, model: RecordedModel(model, store: store))
         let open = try store.queries.openItems(of: HelperSpec.team.task, lifecycle: HelperSpec.team.lifecycle!)
         return (try await reader.read(day: second, scope: "work", evidence: evidence, open: open), model)
+    }
+
+    private func openIDs(_ store: Store) throws -> [Int64] {
+        try store.queries.openItems(of: HelperSpec.team.task, lifecycle: HelperSpec.team.lifecycle!).compactMap(\.id)
     }
 
     @Test func theModelSeesOpenItemsByHandleAndAKeptPromiseCloses() async throws {
@@ -229,15 +233,71 @@ private let dayTwo = EvidenceSet(lines: [
         #expect(try store.queries.openItems(readBy: .team).map { $0["text"] } == ["Sent part of the deck"])
     }
 
-    @Test func aLineThatMovesAnOpenFactAlongClosesItAsUpdatedNextToTheNewItem() async throws {
+    @Test func aLineThatMovesAnOpenFactAlongClosesItAsUpdatedAndTheNewItemPointsBackToIt() async throws {
         let store = try makeStore()
         try await openDayOne(store)
         let reader = HelperReader(spec: .team, model: RecordedModel(ScriptedModel("{}"), store: store))
         #expect(reader.instructions.contains("close the open one as updated"))
         #expect(reader.instructions.contains("give one item with where it stands at the latest of them"))
         #expect(try reader.schema.jsonText.contains(#""updated""#))
+        let commitment = try #require(openIDs(store).first)
         let (result, _) = try await readDayTwo(
-            store, closes: [close("F1", HelperReader.updated, cite: 20, quote: "deck sent")])
+            store, closes: [close("F1", HelperReader.updated, cite: 20, quote: "deck sent")],
+            items: [
+                fact("question", "Lunch?", cite: 21, quote: "lunch?"),
+                fact("plan", "Sent the deck; waits on feedback", cite: 20, quote: "deck sent"),
+            ])
         #expect(result.closes.map(\.outcome) == ["updated"] && result.dropped == 0)
+        #expect(result.items.map { $0[Item.updatesField] } == ["", String(commitment)])
+
+        try store.saveReading(result, of: .team, day: second, scope: "work", grant: chatGrant, replacing: false)
+        let open = try store.queries.openItems(of: HelperSpec.team.task, lifecycle: HelperSpec.team.lifecycle!)
+        #expect(open.map { $0["text"] } == ["Hire a designer?", "Sent the deck; waits on feedback", "Lunch?"])
+        #expect(try store.queries.history(of: open[1]).map { $0["text"] } == ["Send the deck"])
+    }
+
+    @Test func aFyiFactWithNoNewsForTwoWeeksIsNoLongerShownToTheReaderButOneThatAsksYouIs() async throws {
+        let store = try makeStore()
+        let reply =
+            #"{"items":["# + fact("commitment", "Send the deck", cite: 1, quote: "send the deck")
+            + "," + fact("question", "Hire a designer?", cite: 2, quote: "hire a designer?", asks: "you")
+            + #"],"closes":[]}"#
+        let dayOneReader = HelperReader(spec: .team, model: RecordedModel(ScriptedModel(reply), store: store))
+        let read = try await dayOneReader.read(day: first, scope: "work", evidence: dayOne)
+        try store.saveReading(read, of: .team, day: first, scope: "work", grant: chatGrant)
+        let open = try store.queries.openItems(of: HelperSpec.team.task, lifecycle: HelperSpec.team.lifecycle!)
+        func input(on day: WorkDay) async throws -> String {
+            let model = ScriptedModel(#"{"items":[],"closes":[]}"#)
+            let reader = HelperReader(spec: .team, model: RecordedModel(model, store: store))
+            _ = try await reader.read(day: day, scope: "work", evidence: dayTwo, open: open)
+            return try #require(model.inputs.withLock { $0.first })
+        }
+        #expect(try await input(on: first.adding(days: 14)).contains("F2"))
+        let late = try await input(on: first.adding(days: 15))
+        #expect(late.contains("F1 (\(first)) person=Asha project=Deck kind=question") && !late.contains("F2"))
+    }
+
+    @Test func anUpdateWithNoNewItemOnItsLineLinksNothing() async throws {
+        let store = try makeStore()
+        try await openDayOne(store)
+        let (result, _) = try await readDayTwo(
+            store, closes: [close("F1", HelperReader.updated, cite: 20, quote: "deck sent")],
+            items: [fact("question", "Lunch?", cite: 21, quote: "lunch?")])
+        #expect(result.closes.count == 1 && result.items.allSatisfy { $0[Item.updatesField].isEmpty })
+    }
+
+    @Test func aDueDayYouGaveCarriesOverToTheUpdateWhenItNamesNone() async throws {
+        let store = try makeStore()
+        try await openDayOne(store)
+        let commitment = try #require(openIDs(store).first)
+        try store.edit(item: commitment, to: ItemEdit(text: "Send the deck", due: second.adding(days: 2), at: "10:00"))
+        let (result, _) = try await readDayTwo(
+            store, closes: [close("F1", HelperReader.updated, cite: 20, quote: "deck sent")],
+            items: [fact("plan", "Sent the deck; waits on feedback", cite: 20, quote: "deck sent")])
+        try store.saveReading(result, of: .team, day: second, scope: "work", grant: chatGrant, replacing: false)
+        let update = try #require(
+            store.queries.items(of: HelperSpec.team.task, day: second, scope: "work").first)
+        #expect(update.dueDay == second.adding(days: 2) && update["at"] == "10:00")
+        #expect(update.editedFields == ["at", "eta"] && update.asSaid["eta"] == "")
     }
 }
