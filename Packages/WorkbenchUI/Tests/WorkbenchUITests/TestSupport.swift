@@ -5,6 +5,7 @@ import LocalSources
 import SQLite3
 import SwiftUI
 import Synchronization
+import Testing
 import WorkbenchCore
 
 @testable import WorkbenchUI
@@ -194,6 +195,8 @@ func addMessage(_ id: Int64, _ text: String, member: Int? = 1, at date: Date, to
         sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK
     else { throw CocoaError(.fileWriteUnknown) }
 }
+
+@Suite(.serialized) struct KeyWindowTests {}
 
 final class HiddenWindow: NSWindow {
     init(size: CGSize) {
