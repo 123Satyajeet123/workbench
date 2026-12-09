@@ -36,6 +36,23 @@ public struct EvidenceSet: Sendable, Equatable {
         let seen = lines.filter { $0.id <= last }.suffix(context)
         return EvidenceSet(lines: seen + lines.filter { $0.id > last }, context: self.context, readUpTo: last)
     }
+
+    public func keepingMembers(of set: String, alsoKeeping kept: Set<String>) -> EvidenceSet {
+        guard let names = context[set] else { return self }
+        let text = lines.map(\.line).joined(separator: "\n")
+        let words = Set(Self.words(in: text.lowercased()))
+        let founder = Set(context["founder"] ?? [])
+        var trimmed = self
+        trimmed.context[set] = names.filter { name in
+            kept.contains(name) || founder.contains(name) || text.contains(name)
+                || Self.words(in: name.lowercased()).contains { $0.count >= 3 && words.contains($0) }
+        }
+        return trimmed
+    }
+
+    private static func words(in text: String) -> [String] {
+        text.split { !$0.isLetter }.map(String.init)
+    }
 }
 
 extension ScreenSession {

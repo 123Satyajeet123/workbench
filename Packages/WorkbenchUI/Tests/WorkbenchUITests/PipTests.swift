@@ -157,7 +157,7 @@ import WorkbenchCore
         try source.choose(try #require(source.groups.first))
         await team.read()
         let input = try #require(model.inputs.withLock { $0.first })
-        #expect(input.contains("Members: Asha, Bharat, Kabir (You)"))
+        #expect(input.contains("Members: Asha, Kabir (You)"), "Bharat says nothing, so he is not sent")
         #expect(team.items.map(\.["person"]) == ["Kabir (You)"])
         #expect(source.expectedPeople.map(\.name) == ["Asha", "Bharat"])
     }
@@ -199,7 +199,7 @@ import WorkbenchCore
         let reply = #"""
             {"items":[
               {"person":"Asha","project":"Login","kind":"done","text":"Login API","eta":"","at":"","asks":"fyi","stance":"said","cite":11,"quote":"login API done"},
-              {"person":"Bharat","project":"Login","kind":"plan","text":"Payments","eta":"","at":"","asks":"fyi","stance":"said","cite":11,"quote":"login API"}],"closes":[]}
+              {"person":"Asha","project":"Login","kind":"plan","text":"Payments","eta":"","at":"","asks":"fyi","stance":"said","cite":11,"quote":"login API"}],"closes":[]}
             """#
         let (team, store, _, _, source) = try makeTeam(reply: reply)
         try source.loadGroups()

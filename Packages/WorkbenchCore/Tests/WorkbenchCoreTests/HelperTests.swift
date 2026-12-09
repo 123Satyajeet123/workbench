@@ -103,7 +103,7 @@ private func read(
     @Test func theModelSeesTheBriefTheRulesTheContextAndNumberedLines() async throws {
         let (_, model) = try await read(.team, [], evidence: chat)
         let input = try #require(model.inputs.withLock { $0.first })
-        #expect(input.contains("Members: Asha, Bharat"))
+        #expect(input.contains("Members: Asha\n"), "Bharat is in no line, so he is not sent")
         #expect(input.contains("[11] "))
         #expect(input.contains("Asha: login API done, kal payments"))
         let reader = HelperReader(spec: .team, model: RecordedModel(model, store: try makeStore()))

@@ -159,6 +159,7 @@ private let dayTwo = EvidenceSet(
         let store = try makeStore()
         let facts = HelperReader(spec: .team, model: RecordedModel(ScriptedModel("{}"), store: store))
         #expect(facts.instructions.contains("Close only when a line says so"))
+        #expect(facts.instructions.contains("shows it already happened"))
         #expect(try facts.schema.jsonText.contains(#""closes""#))
         let pages = HelperReader(spec: .pages, model: RecordedModel(ScriptedModel("{}"), store: store))
         #expect(!pages.instructions.contains("Close only"))

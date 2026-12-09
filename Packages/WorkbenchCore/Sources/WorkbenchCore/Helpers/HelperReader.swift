@@ -55,7 +55,7 @@ public struct HelperReader: Sendable {
         var closes: [Close] = []
         var dropped = 0
         var run: RunID?
-        for part in Self.parts(of: evidence, budget: budget) {
+        for part in Self.parts(of: evidence, budget: budget).map({ trimmingMembers($0, open: open) }) {
             let (reply, partRun) = try await model.generate(
                 Reply.self, schema: schema, task: spec.task, instructions: instructions,
                 input: Self.examples(examples, spec: spec) + Self.open(open, spec: spec)
@@ -84,6 +84,13 @@ public struct HelperReader: Sendable {
             dropped += reply.items.count - (kept.count - keptBefore) + given.count - (closes.count - closedBefore)
         }
         return Result(items: kept, closes: closes, dropped: dropped, run: run)
+    }
+
+    private func trimmingMembers(_ part: EvidenceSet, open: [Item]) -> EvidenceSet {
+        spec.fields.reduce(part) { part, field in
+            guard case .member(let set) = field.kind else { return part }
+            return part.keepingMembers(of: set, alsoKeeping: Set(open.map { $0[field.name] }))
+        }
     }
 
     private func link(_ items: inout ArraySlice<Item>, to closes: ArraySlice<Close>, open: [Item]) {
@@ -182,8 +189,10 @@ public struct HelperReader: Sendable {
             \(lifecycle.outcomes.joined(separator: ", ")), give a close: handle, outcome, cite (the number of that \
             line) and quote (exact words from it). When a new line moves an open one along, with a next step, a new \
             date, a reply or a changed ask, give a new item with where it stands now and close the open one as \
-            \(Self.updated), citing that line. Close only when a line says so or moves it along: a later mention of \
-            the same topic that changes nothing is not a close.
+            \(Self.updated), citing that line. Close only when a line says so, shows it already happened, or moves it \
+            along. A line from the event a promise or plan was for, or the founder doing what was asked, shows it \
+            happened even when it does not repeat the words. A later mention of the same topic that changes nothing \
+            is not a close.
 
             When several lines of the day move one piece of work along for the same person, give one item with where \
             it stands at the latest of them, and cite that line.
