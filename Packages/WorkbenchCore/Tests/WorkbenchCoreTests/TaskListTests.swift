@@ -77,6 +77,18 @@ import Testing
         #expect(list.isEmpty)
     }
 
+    @Test func anUndatedAskWithNoNewsForAWeekGoesQuietButYourOwnAndDatedOnesDoNot() {
+        let list = make([
+            taskFact(1, text: "Reply to Asha", person: "Asha", asks: "you", day: today.adding(days: -8)),
+            taskFact(2, text: "Send Raj the invoice", person: "Raj", day: today.adding(days: -7)),
+            taskFact(3, text: "Book venue", task: MyTasks.task, asks: "you", day: today.adding(days: -30)),
+            taskFact(4, text: "Plan offsite", person: "Meera", eta: eta(-9), asks: "you", day: today.adding(days: -10)),
+        ])
+        #expect(list.sections.map(\.bucket) == [.overdue, .noDate, .quiet])
+        #expect(list.sections.map { $0.rows.map(\.id) } == [[4], [2, 3], [1]])
+        #expect(TaskBucket.quiet.title == "Gone quiet")
+    }
+
     @Test func aFyiFactYouGaveAFutureDueDayStaysInTheList() {
         var moved = taskFact(1, text: "Release goes out", person: "Raj", eta: eta(2), asks: "")
         moved.fields["edited"] = "eta"

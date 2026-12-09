@@ -18,6 +18,7 @@ struct TodayBody: View {
             if !shown.isEmpty, let scope = model.scope(shown) {
                 folder(scope)
             } else {
+                if !model.sinceLook.isEmpty { SinceLookSection(model: model) }
                 meetings
                 ForEach(model.taskFolders) { scope in
                     if !model.scopes.isEmpty { FolderHeading(scope: scope) }
@@ -62,6 +63,35 @@ struct TodayBody: View {
                 ForEach(scope.projects) { SummaryLineRow(row: $0, model: model, showsOpenCount: true) }
             }
         }
+    }
+}
+
+struct SinceLookSection: View {
+    let model: TodayModel
+
+    var body: some View {
+        TodaySection("Since you last looked") {
+            HStack(alignment: .firstTextBaseline, spacing: Space.m) {
+                Text(model.sinceLook.summary).foregroundStyle(.supporting)
+                Spacer(minLength: Space.m)
+                Button("Got it") { model.caughtUp() }.buttonStyle(.ghost)
+                    .help("Clear this list; the next one starts from now")
+            }
+            ForEach(model.sinceLook.moved) { change("Moved along", model.title(of: $0.lead)) }
+            ForEach(model.sinceLook.new) { change("New", model.title(of: $0.lead)) }
+            ForEach(model.sinceLook.closed) { item in
+                change(
+                    "Closed", item.closed?.quote.map { "\(model.title(of: item)) — “\($0)”" } ?? model.title(of: item))
+            }
+        }
+    }
+
+    private func change(_ kind: String, _ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+            Text(kind).fontWeight(.semibold)
+            Text(text).textSelection(.enabled)
+        }
+        .textStyle(.callout)
     }
 }
 

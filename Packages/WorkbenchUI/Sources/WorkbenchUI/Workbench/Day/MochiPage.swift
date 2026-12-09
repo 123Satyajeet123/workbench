@@ -19,7 +19,7 @@ struct MochiPage: View {
             QuickAdd(shown: shown)
             TodayBody(model: today, brief: nil, shown: shown)
         }
-        .onAppear(perform: today.refresh)
+        .onAppear(perform: today.look)
         .task { await today.refreshMeetings() }
         .task(id: today.today) { await today.summarizeIfMissing() }
     }

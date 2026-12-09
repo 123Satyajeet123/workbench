@@ -1,7 +1,9 @@
 import Foundation
 
 public enum TaskBucket: CaseIterable, Sendable {
-    case overdue, today, thisWeek, later, noDate
+    case overdue, today, thisWeek, later, noDate, quiet
+
+    public static let quietDays = 7
 
     public var title: String {
         switch self {
@@ -10,6 +12,7 @@ public enum TaskBucket: CaseIterable, Sendable {
         case .thisWeek: "This week"
         case .later: "Later"
         case .noDate: "No date"
+        case .quiet: "Gone quiet"
         }
     }
 }
@@ -136,7 +139,11 @@ public enum TaskLists {
     }
 
     private static func bucket(of row: TaskRow, today: WorkDay) -> TaskBucket {
-        guard let due = row.due else { return row.reason == .alert ? .today : .noDate }
+        guard let due = row.due else {
+            if row.reason == .alert { return .today }
+            let isQuiet = row.reason != .yours && row.newest < today.adding(days: -TaskBucket.quietDays).start
+            return isQuiet ? .quiet : .noDate
+        }
         if due < today { return .overdue }
         if due == today { return .today }
         return due <= today.adding(days: 7) ? .thisWeek : .later

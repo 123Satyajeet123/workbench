@@ -8,6 +8,10 @@ struct TaskListSection: View {
     var body: some View {
         ForEach(tasks.sections, id: \.bucket) { section in
             TodaySection(section.bucket.title, count: section.rows.count) {
+                if section.bucket == .quiet {
+                    Text("No news on these for over a week. Mark done what is over; snooze what still matters.")
+                        .textStyle(.callout).foregroundStyle(.supporting)
+                }
                 ForEach(section.rows) { TaskLine(row: $0, model: model).transition(.opacity) }
             }
         }
@@ -23,6 +27,7 @@ struct TaskLine: View {
     let row: TaskRow
     let model: TodayModel
     @State private var showsSources = false
+    @State private var showsHistory = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.xs) {
@@ -31,6 +36,19 @@ struct TaskLine: View {
                 Button("Closed in \(closedIn) · Mark done?") { model.markRowDone(row) }
                     .buttonStyle(.ghost).foregroundStyle(.linkText).textStyle(.callout)
                     .help("Another copy of this task was closed there. Click to close this one too.")
+            }
+            if !row.lead[Item.updatesField].isEmpty {
+                DisclosureGroup(isExpanded: $showsHistory) {
+                    if showsHistory {
+                        ForEach(model.history(of: row.lead)) { item in
+                            Text("\(item.day.description): \(model.title(of: item))")
+                                .foregroundStyle(.supporting).textSelection(.enabled)
+                        }
+                    }
+                } label: {
+                    Text("Earlier").foregroundStyle(.supporting)
+                }
+                .textStyle(.callout)
             }
             if row.open.count + row.closed.count > 1 {
                 DisclosureGroup(isExpanded: $showsSources) {

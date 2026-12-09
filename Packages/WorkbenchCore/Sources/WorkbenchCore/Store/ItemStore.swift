@@ -189,6 +189,37 @@ extension Queries {
         }
     }
 
+    public struct Changes: Sendable, Equatable {
+        public var created: Set<Int64> = []
+        public var closed: [Item] = []
+
+        public init(created: Set<Int64> = [], closed: [Item] = []) {
+            self.created = created
+            self.closed = closed
+        }
+
+        public var isEmpty: Bool { created.isEmpty && closed.isEmpty }
+    }
+
+    public func changes(since: Date, of tasks: [String]) throws -> Changes {
+        guard !tasks.isEmpty else { return Changes() }
+        let marks = databaseQuestionMarks(count: tasks.count)
+        return try reader.read { db in
+            let created = try Int64.fetchAll(
+                db, sql: "SELECT id FROM item WHERE task IN (\(marks)) AND created_at > ?",
+                arguments: StatementArguments(tasks) + [since.stored])
+            let closed = try db.fetch(
+                "item",
+                """
+                SELECT \(Self.itemColumns) FROM \(Self.itemRows)
+                WHERE task IN (\(marks)) AND status_kind = 'close' AND status_actor = 'model' AND status_outcome <> ?
+                    AND id IN (SELECT item_id FROM item_event WHERE kind = 'close' AND recorded_at > ?)
+                ORDER BY status_at, id
+                """, StatementArguments(tasks) + [HelperReader.updated, since.stored], as: Item.init(row:))
+            return Changes(created: Set(created), closed: closed)
+        }
+    }
+
     public func closedItems(of task: String, from: Date, to: Date) throws -> [Item] {
         try reader.read { db in
             try db.fetch(

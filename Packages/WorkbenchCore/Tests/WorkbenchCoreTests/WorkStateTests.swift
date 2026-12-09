@@ -26,20 +26,21 @@ private let dayOne = EvidenceSet(
             id: 2, start: at(first, 610), line: "Raj: do we hire a designer?", quotable: ["do we hire a designer?"]),
     ], context: ["members": ["Asha", "Raj"]])
 
-private let dayTwo = EvidenceSet(lines: [
-    Evidence(id: 19, start: at(first, 500), line: "Asha: deck sent last month", quotable: ["deck sent last month"]),
-    Evidence(id: 20, start: at(second, 600), line: "Asha: deck sent", quotable: ["deck sent"]),
-    Evidence(id: 21, start: at(second, 620), line: "Raj: lunch?", quotable: ["lunch?"]),
-], context: ["members": ["Asha", "Raj"]])
+private let dayTwo = EvidenceSet(
+    lines: [
+        Evidence(id: 19, start: at(first, 500), line: "Asha: deck sent last month", quotable: ["deck sent last month"]),
+        Evidence(id: 20, start: at(second, 600), line: "Asha: deck sent", quotable: ["deck sent"]),
+        Evidence(id: 21, start: at(second, 620), line: "Raj: lunch?", quotable: ["lunch?"]),
+    ], context: ["members": ["Asha", "Raj"]])
 
 @Suite struct WorkStateTests {
-    private func openDayOne(_ store: Store) async throws {
+    private func openDayOne(_ store: Store, grant given: CaptureGrant = chatGrant) async throws {
         let reply =
             #"{"items":["# + fact("commitment", "Send the deck", cite: 1, quote: "send the deck")
             + "," + fact("question", "Hire a designer?", cite: 2, quote: "hire a designer?") + #"],"closes":[]}"#
         let reader = HelperReader(spec: .team, model: RecordedModel(ScriptedModel(reply), store: store))
         let result = try await reader.read(day: first, scope: "work", evidence: dayOne)
-        try store.saveReading(result, of: .team, day: first, scope: "work", grant: chatGrant)
+        try store.saveReading(result, of: .team, day: first, scope: "work", grant: given)
     }
 
     private func readDayTwo(
@@ -275,6 +276,31 @@ private let dayTwo = EvidenceSet(lines: [
         #expect(try await input(on: first.adding(days: 14)).contains("F2"))
         let late = try await input(on: first.adding(days: 15))
         #expect(late.contains("F1 (\(first)) person=Asha project=Deck kind=question") && !late.contains("F2"))
+    }
+
+    @Test func changesSinceALookAreTheItemsReadAfterItAndWhatTheReaderClosedButNotUpdated() async throws {
+        let now = Mutex(at(first, 700))
+        let store = try makeStore(clock: { now.withLock { $0 } })
+        try await openDayOne(store, grant: grant(.whatsapp, label: "work", at: at(first, 700)))
+        let looked = at(first, 800)
+        now.withLock { $0 = at(second, 700) }
+        let (result, _) = try await readDayTwo(
+            store,
+            closes: [
+                close("F1", "kept", cite: 20, quote: "deck sent"),
+                close("F2", HelperReader.updated, cite: 21, quote: "lunch?"),
+            ],
+            items: [fact("question", "Lunch?", cite: 21, quote: "lunch?")])
+        try store.saveReading(
+            result, of: .team, day: second, scope: "work", grant: grant(.whatsapp, label: "work", at: at(second, 700)),
+            replacing: false)
+        let task = HelperSpec.team.task
+        let lunch = try #require(store.queries.items(of: task, day: second, scope: "work").first?.id)
+        let changes = try store.queries.changes(since: looked, of: [task])
+        #expect(changes.created == [lunch])
+        #expect(changes.closed.map { $0["text"] } == ["Send the deck"])
+        #expect(changes.closed.first?.closed?.outcome == "kept")
+        #expect(try store.queries.changes(since: at(second, 800), of: [task]) == Queries.Changes())
     }
 
     @Test func anUpdateWithNoNewItemOnItsLineLinksNothing() async throws {

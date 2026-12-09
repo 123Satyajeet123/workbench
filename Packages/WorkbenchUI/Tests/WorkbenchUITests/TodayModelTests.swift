@@ -43,6 +43,22 @@ import WorkbenchCore
         #expect(day.model.tasks.dueNowCount == 1)
     }
 
+    @Test func sinceYouLastLookedListsTasksReadAfterYourLastLookUntilYouSayGotIt() async throws {
+        let day = try await setup(sample: false)
+        day.model.look()
+        #expect(day.model.sinceLook.isEmpty, "a first look has nothing to compare with")
+        day.clock.set(noon.addingTimeInterval(3600))
+        try await TodaySample.populate(store: day.store, crew: day.crew)
+        day.model.look()
+        #expect(day.model.sinceLook.new.map(\.id) == [2, 3, 6, 1] && day.model.sinceLook.moved.isEmpty)
+        day.model.refresh()
+        #expect(day.model.sinceLook.new.count == 4, "it stays while you are on the page")
+        day.model.caughtUp()
+        #expect(day.model.sinceLook.isEmpty)
+        day.model.look()
+        #expect(day.model.sinceLook.isEmpty)
+    }
+
     @Test func anAddedTaskShowsUnderTodayAndDoneClosesIt() async throws {
         let day = try await setup()
         #expect(day.model.addTask("call Ravi 5pm", folder: nil))

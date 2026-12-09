@@ -39,6 +39,20 @@ struct TodayScope: Identifiable {
     var isEmpty: Bool { tasks.isEmpty && team.isEmpty && unsummarized.isEmpty && projects.isEmpty }
 }
 
+struct SinceLook: Equatable {
+    var new: [TaskRow] = []
+    var moved: [TaskRow] = []
+    var closed: [Item] = []
+
+    var isEmpty: Bool { new.isEmpty && moved.isEmpty && closed.isEmpty }
+
+    var summary: String {
+        [
+            (new.count, "new"), (moved.count, "moved along"), (closed.count, "closed by what people said"),
+        ].filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }.joined(separator: " · ")
+    }
+}
+
 struct SummaryRow: Identifiable {
     var summary: Summary
     var line: Summary.Line
@@ -65,6 +79,7 @@ final class TodayModel {
     private(set) var meetingCards: [MeetingCard] = []
     private(set) var callFollowUps: [Item] = []
     private(set) var undoable: Undo?
+    private(set) var sinceLook = SinceLook()
     let problems = ProblemSlot()
     var problem: String? { problems.text }
     private(set) var revision = 0
@@ -74,6 +89,7 @@ final class TodayModel {
     @ObservationIgnored private let deals: () -> [WorkObject]
     @ObservationIgnored let meetings: MeetingsModel
     @ObservationIgnored private var daysAsked: Set<WorkDay> = []
+    @ObservationIgnored private var lookedAt: Date?
 
     init(
         store: Store, crew: Crew, calendar: (any CalendarEvents)? = nil, deals: @escaping () -> [WorkObject] = { [] },
@@ -97,6 +113,7 @@ final class TodayModel {
     var people: [FactGroup] { all.people }
     var projectGroups: [FactGroup] { all.projectGroups }
     static let notSameKey = StateKey<[ItemPair]>.json("mochi.notSame")
+    static let lookedKey = StateKey<Date>.json("today.looked")
     static let closedWindow = 7
 
     var folders: [Folder] { crew.folders }
@@ -136,6 +153,21 @@ final class TodayModel {
         revision += 1
     }
 
+    func look() {
+        problems.attempt("remember when you last looked", clearing: true) {
+            lookedAt = try Self.lookedKey.load(from: store)
+            try Self.lookedKey.save(store.clock(), to: store)
+        }
+        refresh()
+    }
+
+    func caughtUp() {
+        let now = store.clock()
+        problems.attempt("remember when you last looked", clearing: true) { try Self.lookedKey.save(now, to: store) }
+        lookedAt = now
+        refresh()
+    }
+
     func refreshMeetings() async {
         await meetings.refresh()
         buildMeetingCards()
@@ -172,7 +204,19 @@ final class TodayModel {
         all = try scope(
             id: "", name: "All", keepers: crew.factKeepers, findings: findings, assigned: assigned, lens, merging)
         scopes = try folderScopes(sentinel: sentinel, findings: findings, assigned: assigned, lens, merging)
+        sinceLook = try lookedAt.map { try changes(since: $0, now: now) } ?? SinceLook()
         buildMeetingCards()
+    }
+
+    private func changes(since looked: Date, now: Date) throws -> SinceLook {
+        let found = try store.queries.changes(since: looked, of: factMachines.map(\.task))
+        let fresh = (all.rows + all.tasks.waiting).filter { row in
+            row.open.contains { $0.id.map(found.created.contains) ?? false }
+        }
+        let moved = { (row: TaskRow) in row.open.contains { !$0[Item.updatesField].isEmpty } }
+        return SinceLook(
+            new: fresh.filter { !moved($0) }, moved: fresh.filter(moved),
+            closed: found.closed.filter { $0.forYou != .fyi && $0.isListed(at: now) })
     }
 
     private struct Merging {
@@ -374,6 +418,8 @@ final class TodayModel {
     }
 
     func dismissUndo() { undoable = nil }
+
+    func history(of item: Item) -> [Item] { (try? store.queries.history(of: item)) ?? [] }
 
     @discardableResult
     func addTask(_ input: String, folder: String?) -> Bool {
