@@ -191,6 +191,20 @@ import WorkbenchCore
         #expect(first.listed.union(second.listed) == day.model.listed)
     }
 
+    @Test func allSplitsTasksByFolderAndLeavesOutFoldersWithNoTasks() async throws {
+        let day = try await setup()
+        let relay = try await addRelay(to: day)
+        #expect(day.model.taskFolders.map(\.name) == ["All"], "without folders there is one list")
+        let hizen = try #require(day.crew.createFolder(named: "Hizen"))
+        let navabrava = try #require(day.crew.createFolder(named: "Navabrava"))
+        _ = try #require(day.crew.createFolder(named: "Empty"))
+        day.crew.move(day.pip, to: hizen)
+        day.crew.move(try #require(day.crew.helper(id: relay.id)), to: navabrava)
+        day.model.refresh()
+        #expect(day.model.taskFolders.map(\.name) == ["Hizen", "Navabrava"])
+        #expect(Set(day.model.taskFolders.flatMap(\.rows).map(\.id)) == Set(day.model.rows.map(\.id)))
+    }
+
     @Test func machinesOutsideAnyFolderAreListedLast() async throws {
         let day = try await setup()
         let relay = try await addRelay(to: day)

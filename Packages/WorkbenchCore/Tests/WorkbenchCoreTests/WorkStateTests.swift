@@ -9,8 +9,8 @@ private let second = first.adding(days: 1)
 private func at(_ day: WorkDay, _ minutes: Double) -> Date { day.start.addingTimeInterval(minutes * 60) }
 private let chatGrant = grant(.whatsapp, label: "work")
 
-private func fact(_ kind: String, _ text: String, cite: Int, quote: String) -> String {
-    #"{"kind":"\#(kind)","text":"\#(text)","person":"Asha","project":"Deck","eta":"","at":"","asks":"fyi","stance":"said","cite":\#(cite),"quote":"\#(quote)"}"#
+private func fact(_ kind: String, _ text: String, cite: Int, quote: String, asks: String = "fyi") -> String {
+    #"{"kind":"\#(kind)","text":"\#(text)","person":"Asha","project":"Deck","eta":"","at":"","asks":"\#(asks)","stance":"said","cite":\#(cite),"quote":"\#(quote)"}"#
 }
 
 private func close(_ handle: String, _ outcome: String, cite: Int, quote: String) -> String {
@@ -153,7 +153,7 @@ private let dayTwo = EvidenceSet(lines: [
     @Test func onlyAMachineWithALifecycleIsToldAboutClosesOrSeesOpenItems() async throws {
         let store = try makeStore()
         let facts = HelperReader(spec: .team, model: RecordedModel(ScriptedModel("{}"), store: store))
-        #expect(facts.instructions.contains("Close only when the line says so"))
+        #expect(facts.instructions.contains("Close only when a line says so"))
         #expect(try facts.schema.jsonText.contains(#""closes""#))
         let pages = HelperReader(spec: .pages, model: RecordedModel(ScriptedModel("{}"), store: store))
         #expect(!pages.instructions.contains("Close only"))
@@ -206,5 +206,38 @@ private let dayTwo = EvidenceSet(lines: [
         try store.saveReading(result, of: .team, day: first, scope: "work", grant: chatGrant)
         #expect(result.items.count == 2)
         #expect(try store.queries.openItems(readBy: .team).isEmpty)
+    }
+
+    @Test func aDoneOrStatusFactThatAsksYouPromisesOrWaitsStaysOpenUntilClosed() async throws {
+        let store = try makeStore()
+        let reply =
+            #"{"items":["# + fact("status", "Needs the QR as SVG", cite: 1, quote: "QR as SVG", asks: "you") + ","
+            + fact("done", "Sent part of the deck", cite: 2, quote: "sent part", asks: "promised") + ","
+            + fact("status", "Payments at 80 percent", cite: 3, quote: "payments at 80") + #"],"closes":[]}"#
+        let evidence = EvidenceSet(
+            lines: [
+                Evidence(id: 1, start: at(first, 600), line: "Asha: need the QR as SVG", quotable: ["QR as SVG"]),
+                Evidence(id: 2, start: at(first, 605), line: "Me: sent part, rest soon", quotable: ["sent part"]),
+                Evidence(id: 3, start: at(first, 610), line: "Asha: payments at 80", quotable: ["payments at 80"]),
+            ], context: ["members": ["Asha"]])
+        let result = try await HelperReader(spec: .team, model: RecordedModel(ScriptedModel(reply), store: store))
+            .read(day: first, scope: "work", evidence: evidence)
+        try store.saveReading(result, of: .team, day: first, scope: "work", grant: chatGrant)
+        let open = try store.queries.openItems(readBy: .team)
+        #expect(open.map { $0["text"] } == ["Needs the QR as SVG", "Sent part of the deck"])
+        try store.close(item: try #require(open[0].id), as: "answered")
+        #expect(try store.queries.openItems(readBy: .team).map { $0["text"] } == ["Sent part of the deck"])
+    }
+
+    @Test func aLineThatMovesAnOpenFactAlongClosesItAsUpdatedNextToTheNewItem() async throws {
+        let store = try makeStore()
+        try await openDayOne(store)
+        let reader = HelperReader(spec: .team, model: RecordedModel(ScriptedModel("{}"), store: store))
+        #expect(reader.instructions.contains("close the open one as updated"))
+        #expect(reader.instructions.contains("give one item with where it stands at the latest of them"))
+        #expect(try reader.schema.jsonText.contains(#""updated""#))
+        let (result, _) = try await readDayTwo(
+            store, closes: [close("F1", HelperReader.updated, cite: 20, quote: "deck sent")])
+        #expect(result.closes.map(\.outcome) == ["updated"] && result.dropped == 0)
     }
 }

@@ -29,7 +29,7 @@ extension Item {
     public func isListed(at now: Date) -> Bool { state != .rejected && !isHidden(at: now) }
 
     public func isOpen(in lifecycle: HelperSpec.Lifecycle?, at now: Date) -> Bool {
-        closed == nil && isListed(at: now) && lifecycle.map { $0.open.contains(self[$0.field]) } == true
+        closed == nil && isListed(at: now) && lifecycle?.opens(self) == true
     }
 }
 

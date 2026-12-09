@@ -37,6 +37,7 @@ public struct HelperReader: Sendable {
     }
 
     public static let charactersPerRequest = 40_000
+    public static let updated = "updated"
 
     public func read(
         day: WorkDay, scope: String, evidence: EvidenceSet, marked: [Item] = [], open: [Item] = [],
@@ -162,8 +163,13 @@ public struct HelperReader: Sendable {
             Before the day, you may get the \(spec.itemsNoun) still open from earlier days, each with a handle (F1, F2, \
             …). Never give an open one again as a new item. When a new line shows that an open one is \
             \(lifecycle.outcomes.joined(separator: ", ")), give a close: handle, outcome, cite (the number of that \
-            line) and quote (exact words from it). Close only when the line says so: a later mention of the same \
-            topic is not a close.
+            line) and quote (exact words from it). When a new line moves an open one along, with a next step, a new \
+            date, a reply or a changed ask, give a new item with where it stands now and close the open one as \
+            \(Self.updated), citing that line. Close only when a line says so or moves it along: a later mention of \
+            the same topic that changes nothing is not a close.
+
+            When several lines of the day move one piece of work along for the same person, give one item with where \
+            it stands at the latest of them, and cite that line.
             """
     }
 
@@ -219,7 +225,8 @@ public struct HelperReader: Sendable {
         let items = JSONSchema.Property("items", .array(.object(fields + cite + [.init("quote", .string)])))
         guard let lifecycle = spec.lifecycle else { return .object([items]) }
         let close = JSONSchema.object([
-            .init("handle", .string), .init("outcome", .enumeration(lifecycle.outcomes)), .init("cite", .integer),
+            .init("handle", .string), .init("outcome", .enumeration(lifecycle.outcomes + [Self.updated])),
+            .init("cite", .integer),
             .init("quote", .string),
         ])
         return .object([items, .init("closes", .array(close))])

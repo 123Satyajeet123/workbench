@@ -30,3 +30,15 @@ import Testing
         #expect(try store.queries.runs().first?.outcome == .failed)
     }
 }
+
+@Suite struct JSONValueTests {
+    @Test func aCiteAsLargeAsATelegramMessageNumberReadsAsThatNumber() throws {
+        let value = try JSONDecoder().decode(JSONValue.self, from: Data("1796283958000212".utf8))
+        #expect(value.integer == 1_796_283_958_000_212)
+    }
+
+    @Test func aNumberBeyondWhatADoubleHoldsExactlyIsNoInteger() throws {
+        let value = try JSONDecoder().decode(JSONValue.self, from: Data("9007199254740993".utf8))
+        #expect(value.integer == nil)
+    }
+}

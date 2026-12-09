@@ -112,6 +112,8 @@ extension Queries {
             LEFT JOIN item_hiding ON item_hiding.item_id = item_mark.id
         """
 
+    static let awaited = "('you', 'founder', 'promised', 'waiting')"
+
     public func openItems(
         of task: String, lifecycle: HelperSpec.Lifecycle, asOf day: WorkDay? = nil, limit: Int = 300
     ) throws -> [Item] {
@@ -135,7 +137,9 @@ extension Queries {
                 "item",
                 """
                 SELECT \(Self.itemColumns) FROM \(Self.itemRows)
-                WHERE task = ? AND state <> 'rejected' AND json_extract(fields, ?) IN (\(values)) AND \(status)
+                WHERE task = ? AND state <> 'rejected'
+                    AND (json_extract(fields, ?) IN (\(values)) OR json_extract(fields, '$.asks') IN \(Self.awaited))
+                    AND \(status)
                 ORDER BY day DESC, start_at DESC, id DESC LIMIT ?
                 """, arguments, as: Item.init(row:)
             ).reversed()

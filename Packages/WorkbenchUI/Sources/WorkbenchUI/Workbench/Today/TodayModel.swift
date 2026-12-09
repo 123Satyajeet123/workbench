@@ -107,6 +107,8 @@ final class TodayModel {
 
     func scope(_ id: String) -> TodayScope? { id.isEmpty ? all : scopes.first { $0.id == id } }
 
+    var taskFolders: [TodayScope] { scopes.isEmpty ? [all] : scopes.filter { !$0.tasks.isEmpty } }
+
     static func bundles<Element>(_ elements: [Element], key: (Element) -> String) -> [[Element]] {
         var order: [String] = []
         var groups: [String: [Element]] = [:]
@@ -340,7 +342,7 @@ final class TodayModel {
 
     func isClosable(_ item: Item) -> Bool {
         guard factMachines.contains(where: { $0.task == item.task }) else { return true }
-        return factMachines.first?.spec.lifecycle.map { $0.open.contains(item[$0.field]) } ?? false
+        return factMachines.first?.spec.lifecycle?.opens(item) ?? false
     }
 
     func isDone(_ items: [Item]) -> Bool {

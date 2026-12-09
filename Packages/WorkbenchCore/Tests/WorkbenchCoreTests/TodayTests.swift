@@ -172,6 +172,16 @@ private func closed(_ item: Item) -> Item {
         #expect(plan == [.done(outcome: "kept"): [1], .done(outcome: "resolved"): [2, 3]])
     }
 
+    @Test func aFactThatAsksYouPromisesOrWaitsIsOpenWhateverItsKind() {
+        let facts = [
+            fact(1, kind: "status", asks: "you"), fact(2, kind: "done", asks: "promised"), fact(3, kind: "status"),
+        ]
+        #expect(lifecycle.closing(facts) == [.done(outcome: "kept"): [1, 2]])
+        #expect(facts.map { $0.isOpen(in: lifecycle, at: t0) } == [true, true, false])
+        let none = HelperSpec.Lifecycle(field: "kind", open: [], outcomes: [])
+        #expect(!facts[0].isOpen(in: none, at: t0) && none.closing(facts).isEmpty)
+    }
+
     @Test func nothingOpenMeansNothingToClose() {
         #expect(lifecycle.closing([fact(1, kind: "status"), closed(fact(2))]).isEmpty)
     }

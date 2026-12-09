@@ -19,7 +19,10 @@ struct TodayBody: View {
                 folder(scope)
             } else {
                 meetings
-                TaskListSection(tasks: model.all.tasks, model: model)
+                ForEach(model.taskFolders) { scope in
+                    if !model.scopes.isEmpty { FolderHeading(scope: scope) }
+                    TaskListSection(tasks: scope.tasks, model: model)
+                }
                 team(model.all)
                 projects(model.all)
             }
